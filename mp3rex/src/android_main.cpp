@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include <unwind.h>
 #include <dlfcn.h>
+#include <initializer_list>
 
 extern "C" void SDL_SetMainReady(void);
 int main(int argc, char** argv);
