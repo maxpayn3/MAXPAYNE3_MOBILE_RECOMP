@@ -240,7 +240,7 @@ index 0000000..e2415a7
 +}
 +}  // namespace rex
 diff --git a/src/base/memory_posix.cpp b/src/base/memory_posix.cpp
-index ab06f5e..408e539 100644
+index ab06f5e..310b078 100644
 --- a/src/base/memory_posix.cpp
 +++ b/src/base/memory_posix.cpp
 @@ -11,6 +11,10 @@
@@ -254,6 +254,15 @@ index ab06f5e..408e539 100644
  #include <array>
  #include <cerrno>
  #include <cstddef>
+@@ -63,7 +67,7 @@ namespace rex {
+ namespace memory {
+ 
+ /** Builds a shm_open name from a path, hashing long names on macOS (31 character limit). */
+-static std::string BuildSHMName(const std::filesystem::path& path) {
++[[maybe_unused]] static std::string BuildSHMName(const std::filesystem::path& path) {
+   std::string name = path.string();
+   for (char& c : name) {
+     if (c == '/') {
 @@ -334,7 +338,7 @@ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out) {
  }
  
@@ -272,6 +281,67 @@ index ab06f5e..408e539 100644
    close(handle);
  #if !REX_PLATFORM_ANDROID
    auto full_path = BuildSHMName(path);
+diff --git a/src/base/threading_posix.cpp b/src/base/threading_posix.cpp
+index 7b51977..71208e4 100644
+--- a/src/base/threading_posix.cpp
++++ b/src/base/threading_posix.cpp
+@@ -72,6 +72,7 @@ static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC, "This file is POSIX-only")
+ #include <dlfcn.h>
+ 
+ #include <rex/main_android.h>
++#include <rex/string/text.h>
+ #endif
+ 
+ #if REX_PLATFORM_MAC
+@@ -440,7 +441,7 @@ class WaitRegistration : public NonCopyable {
+ class PosixConditionBase {
+  public:
+   PosixConditionBase() {
+-#if REX_PLATFORM_LINUX
++#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID  // bionic has no robust mutexes
+     pthread_mutexattr_t attr;
+     if (pthread_mutexattr_init(&attr) == 0) {
+       if (pthread_mutexattr_setrobust(&attr, PTHREAD_MUTEX_ROBUST) == 0) {
+@@ -608,7 +609,7 @@ class PosixConditionBase {
+ 
+  private:
+   bool Lock() {
+-#if REX_PLATFORM_LINUX
++#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID
+     auto native_mutex = static_cast<pthread_mutex_t*>(mutex_.native_handle());
+     const int result = pthread_mutex_lock(native_mutex);
+     if (result == EOWNERDEAD) {
+@@ -1139,8 +1140,8 @@ class PosixCondition<Thread> : public PosixConditionBase {
+           REX_ASSERT_ALWAYS();
+         }
+       } else {
+-        std::lock_guard<std::mutex> lock(android_pre_api_26_name_mutex_);
+-        rex::copy_truncating(result.data(), android_pre_api_26_name_, result.size());
++        std::lock_guard<std::mutex> name_lock(android_pre_api_26_name_mutex_);
++        rex::CopyTruncating(result.data(), android_pre_api_26_name_, result.size());
+       }
+ #else
+       if (pthread_getname_np(thread_, result.data(), result.size() - 1) != 0) {
+@@ -1175,7 +1176,7 @@ class PosixCondition<Thread> : public PosixConditionBase {
+       return;
+     }
+     std::lock_guard<std::mutex> lock(android_pre_api_26_name_mutex_);
+-    rex::copy_truncating(android_pre_api_26_name_, name, rex::CountOf(android_pre_api_26_name_));
++    rex::CopyTruncating(android_pre_api_26_name_, name, sizeof(android_pre_api_26_name_));
+   }
+ #endif
+ 
+@@ -2184,8 +2185,8 @@ void SetCurrentThreadName(const std::string_view name) {
+   pthread_setname_np(pthread_self(), std::string(name).c_str());
+ #endif
+ #if REX_PLATFORM_ANDROID
+-  if (!g_android_pthread_getname_np && current_thread) {
+-    current_thread->GetCondition().SetAndroidPreAPI26Name(name);
++  if (!g_android_pthread_getname_np && g_current_thread) {
++    g_current_thread->GetCondition().SetAndroidPreAPI26Name(name);
+   }
+ #endif
+ }
 diff --git a/src/filesystem/host_file_posix.cpp b/src/filesystem/host_file_posix.cpp
 index 9a80b9a..bf5c3fa 100644
 --- a/src/filesystem/host_file_posix.cpp
