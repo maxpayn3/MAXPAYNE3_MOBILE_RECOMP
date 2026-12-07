@@ -1,17 +1,23 @@
-stage: stage13   NDK: android-ndk-r29
-configure exit: 0   build exit: 1   errors: 3
+stage: stage14   NDK: android-ndk-r29
+configure exit: 0   build exit: 1   errors: 5
 ---- configure errors ----
 ---- built .so / executables ----
 ---- failing targets ----
-FAILED: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexbase.so 
+FAILED: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexgpu.so 
 ---- error types ----
-      1 unable to find library -lrt
-      1 unable to find library -lpthread
+      1 unable to find library -lxcb
+      1 unable to find library -lwayland-client
+      1 unable to find library -lX11-xcb
+      1 unable to find library -lX11
       1 linker command failed with exit code 1 (use -v to see invocation)
 ---- errors with location ----
 clang++: error: linker command failed with exit code 1 (use -v to see invocation)
-ld.lld: error: unable to find library -lpthread
-ld.lld: error: unable to find library -lrt
+ld.lld: error: unable to find library -lX11
+ld.lld: error: unable to find library -lX11-xcb
+ld.lld: error: unable to find library -lwayland-client
+ld.lld: error: unable to find library -lxcb
 ---- linker errors ----
-      1 ld.lld: error: unable to find library -lrt
-      1 ld.lld: error: unable to find library -lpthread
+      1 ld.lld: error: unable to find library -lxcb
+      1 ld.lld: error: unable to find library -lwayland-client
+      1 ld.lld: error: unable to find library -lX11-xcb
+      1 ld.lld: error: unable to find library -lX11
