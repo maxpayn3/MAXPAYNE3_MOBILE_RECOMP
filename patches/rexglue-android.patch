@@ -33,7 +33,7 @@ index 73b856b..491d5eb 100644
    ucontext_t context_{};
    std::vector<u8> stack_;
 diff --git a/src/base/CMakeLists.txt b/src/base/CMakeLists.txt
-index 91d0546..1f31327 100644
+index 91d0546..0e6bbb1 100644
 --- a/src/base/CMakeLists.txt
 +++ b/src/base/CMakeLists.txt
 @@ -135,6 +135,10 @@ elseif (UNIX)
@@ -47,6 +47,16 @@ index 91d0546..1f31327 100644
    # These define _XOPEN_SOURCE before any system header, which a precompiled header would precede.
    set_source_files_properties(
      exception_handler_posix.cpp fiber_posix.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+@@ -166,6 +170,9 @@ target_include_directories(
+ 
+ if (APPLE)
+   target_link_libraries(rexbase PRIVATE pthread)
++elseif (ANDROID)
++  # pthread and rt are part of bionic's libc on Android.
++  target_link_libraries(rexbase PRIVATE dl)
+ elseif (UNIX)
+   target_link_libraries(rexbase PRIVATE pthread rt dl)
+ endif ()
 diff --git a/src/base/crash_posix.cpp b/src/base/crash_posix.cpp
 index 51824a1..33c7373 100644
 --- a/src/base/crash_posix.cpp
