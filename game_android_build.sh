@@ -10,7 +10,7 @@ push_log() { cd "$ROOT"; cp logs/$STAGE.log diag/${STAGE}_log.txt; git add -f di
 trap 'push_log' EXIT
 SDK=$ROOT/tools/rexglue-sdk
 NDK=$(ls -d $ROOT/tools/android-ndk-r2[89]* 2>/dev/null | sort | tail -1)
-HOST_REX=$(find $SDK/out/build/linux-amd64 -type f -name rexglue -exec sh -c 'file "$1" | grep -q "ELF.*x86-64"' _ {} \; -print | head -1)
+HOST_REX=$(find $SDK/out -type f -name rexglue -exec sh -c 'file "$1" | grep -q "ELF.*x86-64"' _ {} \; -print | head -1)
 BUILD=$ROOT/mp3rex/out/android
 echo "===== MP3 $STAGE: game -> libmain.so (Android ARM64) ====="
 echo "NDK: $NDK"; echo "host rexglue: $HOST_REX"
