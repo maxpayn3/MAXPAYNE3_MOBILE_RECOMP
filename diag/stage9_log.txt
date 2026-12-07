@@ -72,3 +72,5 @@ Done in 33.7s.
 codegen exit: 0  time: 34s
 generated files: 542  size: 281M
 --- 6. pushing ---
+✓ results committed (pushed on exit)
+===== STAGE 9 DONE =====
