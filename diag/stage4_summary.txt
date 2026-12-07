@@ -1,9 +1,83 @@
 jump tables: 344
 restgprlr_14_address = 0x82FAB8F0
 savegprlr_14_address = 0x82FAB8A0
-# restfpr_14_address = NOT FOUND
-# savefpr_14_address = NOT FOUND
+restfpr_14_address = 0x82FAC73C
+savefpr_14_address = 0x82FAC6F0
 restvmx_14_address = 0x82FAE988
 savevmx_14_address = 0x82FAE6F0
 restvmx_64_address = 0x82FAEA1C
 savevmx_64_address = 0x82FAE784
+recomp exit code: 0  time: 8s
+generated files: 391  size: 281M
+---- log message types (top 30) ----
+   2548 Unrecognized instruction at ADDR: bdzf
+    557 Unrecognized instruction at ADDR: stfsu
+    556 Unrecognized instruction at ADDR: lfsu
+    292 Unrecognized instruction at ADDR: sthu
+    269 Unrecognized instruction at ADDR: vselN
+    207 Unrecognized instruction at ADDR: lhzu
+    176 Unrecognized instruction at ADDR: eqv
+    135 Unrecognized instruction at ADDR: frsqrte
+     83 ERROR: Switch case at N is trying to jump outside function: N
+     74 Unrecognized instruction at ADDR: vpkswssN
+     73 Unrecognized instruction at ADDR: lfsux
+     65 Unrecognized instruction at ADDR: addme
+     64 Unrecognized instruction at ADDR: addc
+     60 ERROR: Switch case at NCNCN is trying to jump outside function: NCN
+     49 Unrecognized instruction at ADDR: subfze
+     49 Recompiling functions... N.N%
+     44 ERROR: Switch case at NDN is trying to jump outside function: NDN
+     41 Unrecognized instruction at ADDR: lhzux
+     41 ERROR: Switch case at NFNC is trying to jump outside function: NFN
+     33 ERROR: Switch case at NBNAN is trying to jump outside function: NBNEN
+     29 ERROR: Switch case at NDBCN is trying to jump outside function: NDBCBBN
+     28 ERROR: Switch case at NCNEN is trying to jump outside function: NCNEFC
+     28 ERROR: Switch case at NCNCN is trying to jump outside function: NCNANC
+     28 ERROR: Switch case at NCN is trying to jump outside function: NCNDC
+     25 ERROR: Switch case at NDN is trying to jump outside function: NDNBN
+     24 ERROR: Switch case at NDBAFN is trying to jump outside function: NDBAFBC
+     24 ERROR: Switch case at NCNCN is trying to jump outside function: NCNC
+     21 ERROR: Switch case at NAC is trying to jump outside function: NAN
+     19 ERROR: Switch case at NEN is trying to jump outside function: NAN
+     19 ERROR: Switch case at NDN is trying to jump outside function: NDNFN
+---- last 40 log lines ----
+Unrecognized instruction at 0x830C9D04: lfsux
+Unrecognized instruction at 0x830C9D0C: lfsux
+Unrecognized instruction at 0x830C9D54: lfsux
+Unrecognized instruction at 0x830C9D58: lfsux
+Unrecognized instruction at 0x830C9D84: lfsux
+Unrecognized instruction at 0x830C9D88: lfsux
+Unrecognized instruction at 0x830C9DB4: lfsux
+Unrecognized instruction at 0x830C9DB8: lfsux
+Unrecognized instruction at 0x830C9DD0: stfsu
+Unrecognized instruction at 0x830C9DD8: stfsu
+Unrecognized instruction at 0x830C9E2C: lfsux
+Unrecognized instruction at 0x830C9E30: lfsux
+Unrecognized instruction at 0x830C9E50: stfsu
+Unrecognized instruction at 0x830C9E58: stfsu
+Unrecognized instruction at 0x830CABEC: lfsux
+Unrecognized instruction at 0x830CABF8: lfsux
+Unrecognized instruction at 0x830CAC24: stfsu
+Unrecognized instruction at 0x830CAC3C: stfsu
+Unrecognized instruction at 0x830CAD84: lhzu
+Unrecognized instruction at 0x830CB0C4: lhzu
+Unrecognized instruction at 0x830CB474: lhzu
+Unrecognized instruction at 0x830CB878: bdzf
+Unrecognized instruction at 0x830CB87C: bdzf
+Unrecognized instruction at 0x830CBD24: bdzf
+Unrecognized instruction at 0x830CBD28: bdzf
+Unrecognized instruction at 0x830CC2A4: bdzf
+Unrecognized instruction at 0x830CC2A8: bdzf
+Unrecognized instruction at 0x830CC6C8: lbzux
+Unrecognized instruction at 0x830CC77C: lbzux
+Unrecognized instruction at 0x830CC868: lbzux
+Unrecognized instruction at 0x830CC9C8: lbzux
+Unrecognized instruction at 0x830CC9CC: stbux
+Unrecognized instruction at 0x830CCAD4: stbux
+Unrecognized instruction at 0x830CCB38: lbzux
+Unrecognized instruction at 0x830CCB80: stbux
+Unrecognized instruction at 0x830CCCC4: lbzux
+Unrecognized instruction at 0x830CCD00: stbux
+Unrecognized instruction at 0x830CCDA0: stbux
+Unrecognized instruction at 0x830CCE74: stbux
+Recompiling functions... 100%
