@@ -1,0 +1,14 @@
+[0/2] Re-checking globbed directories...
+[1/13] Building CXX object src/base/CMakeFiles/rexbase.dir/Release/__/__/generated/base/build_stamp.cpp.o
+[2/13] Linking CXX shared library /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexbase.so
+[3/13] Linking CXX shared library /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexppc.so
+[4/13] Linking CXX shared library /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexfilesystem.so
+[5/13] Linking CXX shared library /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexapu.so
+[6/13] Linking CXX shared library /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexgpu.so
+[7/13] Linking CXX shared library /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexhid.so
+[8/13] Linking CXX shared library /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexui.so
+[9/13] Linking CXX shared library /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexxam.so
+[10/13] Linking CXX shared library /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexkernel.so
+[11/13] Linking CXX shared library /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexxbdm.so
+[12/13] Linking CXX shared library /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexapp.so
+[13/13] Linking CXX executable /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/rexglue

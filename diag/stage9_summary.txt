@@ -1,6 +1,19 @@
-codegen exit: 126  time: 0s
+codegen exit: 0  time: 34s
 SDK commit 0834472 (Sat Dec 5 16:42:45 2026 -0500)
-generated: none
+generated files: 542  size: 281M
 ---- warnings/errors by type ----
 ---- jump table / function stats ----
 ---- last 60 log lines ----
+2026-12-07 14:19:50.674 I core       t35051 module 'rexfilesystem' loaded from '/workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexfilesystem.so', SDK build 0.13.1
+2026-12-07 14:19:50.675 I core       t35051 module 'rexhid' loaded from '/workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexhid.so', SDK build 0.13.1
+2026-12-07 14:19:50.675 I core       t35051 module 'rexapu' loaded from '/workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexapu.so', SDK build 0.13.1
+2026-12-07 14:19:50.675 I core       t35051 module 'rexui' loaded from '/workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexui.so', SDK build 0.13.1
+2026-12-07 14:19:50.679 I core       t35051 module 'rexgpu' loaded from '/workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexgpu.so', SDK build 0.13.1
+2026-12-07 14:19:50.679 I core       t35051 module 'rexxam' loaded from '/workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexxam.so', SDK build 0.13.1
+2026-12-07 14:19:50.679 I core       t35051 module 'rexxbdm' loaded from '/workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexxbdm.so', SDK build 0.13.1
+2026-12-07 14:19:50.679 I core       t35051 module 'rexkernel' loaded from '/workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/librexkernel.so', SDK build 0.13.1
+2026-12-07 14:19:50.680 I core       t35051 open file limit raised from 1024 to 524288, hard limit 524288
+2026-12-07 14:19:50.687 I system     t35051 Guest memory mapped at virtual base 0x0000000100000000, physical base 0x0000000200000000
+2026-12-07 14:19:50.753 W system     t35051 Too few processor cores - scheduling will be wonky
+2026-12-07 14:20:12.545 W codegen    t35051 Function 0x824479F0 is 1195927 bytes, exceeds max_file_size_bytes (1048576)
+2026-12-07 14:20:24.402 I rexglue    t35051 Codegen summary: 540 written, 0 unchanged, 0 deleted, 0 module(s) up to date
