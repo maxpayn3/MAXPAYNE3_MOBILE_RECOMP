@@ -7,7 +7,7 @@ ROOT=/workspaces/MAXPAYNE3_MOBILE_RECOMP
 cd "$ROOT"; mkdir -p logs diag
 : > logs/$STAGE.log
 exec > >(tee -a logs/$STAGE.log) 2>&1
-push_log() { cd "$ROOT"; cp logs/$STAGE.log diag/${STAGE}_log.txt; git add diag; git commit -qm "$STAGE results" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"; git pull -q --rebase origin main; git push -q && echo "✓ pushed results"; }
+push_log() { cd "$ROOT"; cp logs/$STAGE.log diag/${STAGE}_log.txt; git add -f diag; git commit -qm "$STAGE results" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"; git pull -q --rebase origin main; git push -q && echo "✓ pushed results"; }
 trap 'push_log' EXIT
 SDK=$ROOT/tools/rexglue-sdk
 BUILD=$SDK/out/build/android-arm64
@@ -15,6 +15,8 @@ NDK=$(ls -d $ROOT/tools/android-ndk-r2[89]* 2>/dev/null | sort | tail -1)
 echo "===== MP3 $STAGE: ReXGlue runtime -> Android ARM64 ====="
 echo "NDK: $NDK"
 
+for f in $(find /workspaces /home/codespace -maxdepth 4 -name 'disc*_list.txt' 2>/dev/null); do cp -n "$f" diag/ 2>/dev/null && echo "disc list: $f"; done
+git status --short diag | head
 echo "--- 1. applying Android patch to the SDK ---"
 git -C $SDK checkout -q -- . && git -C $SDK clean -qfd -e out
 git -C $SDK apply --whitespace=nowarn "$ROOT/patches/rexglue-android.patch" && echo "✓ patch applied" || { echo "✗ patch failed"; exit 1; }

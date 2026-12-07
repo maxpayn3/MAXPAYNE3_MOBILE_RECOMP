@@ -282,7 +282,7 @@ index ab06f5e..310b078 100644
  #if !REX_PLATFORM_ANDROID
    auto full_path = BuildSHMName(path);
 diff --git a/src/base/threading_posix.cpp b/src/base/threading_posix.cpp
-index 7b51977..71208e4 100644
+index 7b51977..8891cfd 100644
 --- a/src/base/threading_posix.cpp
 +++ b/src/base/threading_posix.cpp
 @@ -72,6 +72,7 @@ static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC, "This file is POSIX-only")
@@ -318,7 +318,7 @@ index 7b51977..71208e4 100644
 -        std::lock_guard<std::mutex> lock(android_pre_api_26_name_mutex_);
 -        rex::copy_truncating(result.data(), android_pre_api_26_name_, result.size());
 +        std::lock_guard<std::mutex> name_lock(android_pre_api_26_name_mutex_);
-+        rex::CopyTruncating(result.data(), android_pre_api_26_name_, result.size());
++        rex::string::CopyTruncating(result.data(), android_pre_api_26_name_, result.size());
        }
  #else
        if (pthread_getname_np(thread_, result.data(), result.size() - 1) != 0) {
@@ -327,7 +327,7 @@ index 7b51977..71208e4 100644
      }
      std::lock_guard<std::mutex> lock(android_pre_api_26_name_mutex_);
 -    rex::copy_truncating(android_pre_api_26_name_, name, rex::CountOf(android_pre_api_26_name_));
-+    rex::CopyTruncating(android_pre_api_26_name_, name, sizeof(android_pre_api_26_name_));
++    rex::string::CopyTruncating(android_pre_api_26_name_, name, sizeof(android_pre_api_26_name_));
    }
  #endif
  
