@@ -1,5 +1,5 @@
 diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
-index fa91527..e503415 100644
+index fa91527..7e416c6 100644
 --- a/XenonRecomp/recompiler.cpp
 +++ b/XenonRecomp/recompiler.cpp
 @@ -252,6 +252,38 @@ void Recompiler::Analyse()
@@ -41,7 +41,7 @@ index fa91527..e503415 100644
  }
  
  bool Recompiler::Recompile(
-@@ -1219,6 +1251,254 @@ bool Recompiler::Recompile(
+@@ -1219,6 +1251,266 @@ bool Recompiler::Recompile(
          println("{});", int32_t(insn.operands[1]));
          break;
  
@@ -54,8 +54,20 @@ index fa91527..e503415 100644
 +        const bool zero = insn.opcode->id != PPC_INST_BDNZT;
 +        const bool want = insn.opcode->id != PPC_INST_BDZF;
 +        println("\t--{}.u64;", ctr());
-+        println("\tif ({}.u32 {} 0 && {}{}.{}) goto loc_{:X};", ctr(), zero ? "==" : "!=", want ? "" : "!",
-+            cr(insn.operands[0] / 4), bits[insn.operands[0] % 4], insn.operands[1]);
++        if (insn.operands[1] < fn.base || insn.operands[1] >= fn.base + fn.size)
++        {
++            println("\tif ({}.u32 {} 0 && {}{}.{}) {{", ctr(), zero ? "==" : "!=", want ? "" : "!",
++                cr(insn.operands[0] / 4), bits[insn.operands[0] % 4]);
++            print("\t");
++            printFunctionCall(insn.operands[1]);
++            println("\t\treturn;");
++            println("\t}}");
++        }
++        else
++        {
++            println("\tif ({}.u32 {} 0 && {}{}.{}) goto loc_{:X};", ctr(), zero ? "==" : "!=", want ? "" : "!",
++                cr(insn.operands[0] / 4), bits[insn.operands[0] % 4], insn.operands[1]);
++        }
 +        break;
 +    }
 +
@@ -296,7 +308,7 @@ index fa91527..e503415 100644
      case PPC_INST_LWZU:
          println("\t{} = {} + {}.u32;", ea(), int32_t(insn.operands[1]), r(insn.operands[2]));
          println("\t{}.u64 = PPC_LOAD_U32({});", r(insn.operands[0]), ea());
-@@ -2088,6 +2368,7 @@ bool Recompiler::Recompile(
+@@ -2088,6 +2380,7 @@ bool Recompiler::Recompile(
          break;
  
      case PPC_INST_VSEL:
