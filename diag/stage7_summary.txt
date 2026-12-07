@@ -1,0 +1,68 @@
+arm64 build exit: 1  time: 17 min
+errors: 11
+library: NOT BUILT
+---- error types ----
+      3 use of undeclared label 'loc_NEN'
+      3 use of undeclared label 'loc_NEEN'
+      2 use of undeclared label 'loc_NCNC'
+      1 use of undeclared label 'loc_NFN'
+      1 use of undeclared label 'loc_NBN'
+      1 use of undeclared label 'loc_N'
+---- first 30 errors with location ----
+      |                                         ^~
+      |                                         %w0
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.307.cpp:15418:44: error: use of undeclared label 'loc_82E25268'
+ 15418 |         if (ctx.ctr.u32 == 0 && !ctx.cr6.eq) goto loc_82E25268;
+       |                                                   ^
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.307.cpp:15424:44: error: use of undeclared label 'loc_82E25274'
+ 15424 |         if (ctx.ctr.u32 == 0 && !ctx.cr6.eq) goto loc_82E25274;
+       |                                                   ^
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.307.cpp:15427:44: error: use of undeclared label 'loc_82E25280'
+--
+      |                                         ^~
+      |                                         %w0
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.44.cpp:1847:44: error: use of undeclared label 'loc_823590B4'
+ 1847 |         if (ctx.ctr.u32 == 0 && !ctx.cr6.eq) goto loc_823590B4;
+      |                                                   ^
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.44.cpp:1850:44: error: use of undeclared label 'loc_82359098'
+ 1850 |         if (ctx.ctr.u32 == 0 && !ctx.cr6.eq) goto loc_82359098;
+      |                                                   ^
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.44.cpp:1853:44: error: use of undeclared label 'loc_823590F8'
+--
+      |                                         ^~
+      |                                         %w0
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.60.cpp:12537:44: error: use of undeclared label 'loc_82465C2C'
+ 12537 |         if (ctx.ctr.u32 == 0 && !ctx.cr6.eq) goto loc_82465C2C;
+       |                                                   ^
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.60.cpp:12543:44: error: use of undeclared label 'loc_82465C1C'
+--
+      |                                         ^~
+      |                                         %w0
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.9.cpp:14469:44: error: use of undeclared label 'loc_8223EE20'
+ 14469 |         if (ctx.ctr.u32 == 0 && !ctx.cr6.eq) goto loc_8223EE20;
+       |                                                   ^
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.9.cpp:14472:44: error: use of undeclared label 'loc_8223EE30'
+ 14472 |         if (ctx.ctr.u32 == 0 && !ctx.cr6.eq) goto loc_8223EE30;
+       |                                                   ^
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.9.cpp:14475:44: error: use of undeclared label 'loc_8223EE28'
+---- last 20 lines ----
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_context.h:257:53: warning: value size does not match register size specified by the constraint and modifier [-Wasm-operand-widths]
+  257 |         __asm__ __volatile__("msr fpcr, %0" : : "r"(csr));
+      |                                                     ^
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_context.h:257:41: note: use constraint modifier "w"
+  257 |         __asm__ __volatile__("msr fpcr, %0" : : "r"(csr));
+      |                                         ^~
+      |                                         %w0
+1 warning generated.
+[388/389] Building CXX object CMakeFiles/mp3_ppc.dir/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.99.cpp.o
+In file included from /workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp.99.cpp:1:
+In file included from /workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_recomp_shared.h:4:
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_context.h:257:53: warning: value size does not match register size specified by the constraint and modifier [-Wasm-operand-widths]
+  257 |         __asm__ __volatile__("msr fpcr, %0" : : "r"(csr));
+      |                                                     ^
+/workspaces/MAXPAYNE3_MOBILE_RECOMP/out/ppc/ppc_context.h:257:41: note: use constraint modifier "w"
+  257 |         __asm__ __volatile__("msr fpcr, %0" : : "r"(csr));
+      |                                         ^~
+      |                                         %w0
+1 warning generated.
+ninja: build stopped: cannot make progress due to previous errors.
