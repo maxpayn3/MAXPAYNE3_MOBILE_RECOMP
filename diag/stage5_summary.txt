@@ -1,0 +1,71 @@
+recomp exit code: 0  time: 8s
+generated files: 391  size: 281M
+unrecognized instructions: 77
+switch errors: 1459
+---- unrecognized by name (all) ----
+     16 vcmpgtuw
+     13 vnor128
+     12 vspltish
+      9 vcfpuxws128
+      8 vrfip128
+      4 vpkuwus128
+      4 vaddsws
+      4 lvehx
+      3 mulhdu
+      2 dcbst
+      1 vsubshs
+      1 mullhwu.
+---- unrecognized addresses by section (first 3 hex digits) ----
+     48 0x82Fxxxxx
+     16 0x824xxxxx
+      5 0x82Cxxxxx
+      4 0x830xxxxx
+      2 0x82Bxxxxx
+      2 0x822xxxxx
+---- first 40 switch errors ----
+ERROR: Switch case at 822035E4 is trying to jump outside function: 82203670
+ERROR: Switch case at 822035E4 is trying to jump outside function: 82203610
+ERROR: Switch case at 822035E4 is trying to jump outside function: 8220361C
+ERROR: Switch case at 822035E4 is trying to jump outside function: 82203634
+ERROR: Switch case at 822035E4 is trying to jump outside function: 82203628
+ERROR: Switch case at 822035E4 is trying to jump outside function: 82203670
+ERROR: Switch case at 822035E4 is trying to jump outside function: 82203640
+ERROR: Switch case at 822035E4 is trying to jump outside function: 8220364C
+ERROR: Switch case at 822035E4 is trying to jump outside function: 82203658
+ERROR: Switch case at 822035E4 is trying to jump outside function: 82203664
+ERROR: Switch case at 822136C8 is trying to jump outside function: 822136FC
+ERROR: Switch case at 822136C8 is trying to jump outside function: 822136FC
+ERROR: Switch case at 822136C8 is trying to jump outside function: 82213714
+ERROR: Switch case at 822136C8 is trying to jump outside function: 822136FC
+ERROR: Switch case at 822136C8 is trying to jump outside function: 8221371C
+ERROR: Switch case at 822136C8 is trying to jump outside function: 82213720
+ERROR: Switch case at 822136C8 is trying to jump outside function: 82213728
+ERROR: Switch case at 822136C8 is trying to jump outside function: 82213728
+ERROR: Switch case at 822136C8 is trying to jump outside function: 82213724
+ERROR: Switch case at 822136C8 is trying to jump outside function: 82213728
+ERROR: Switch case at 822136C8 is trying to jump outside function: 82213728
+ERROR: Switch case at 822136C8 is trying to jump outside function: 822136FC
+ERROR: Switch case at 822498AC is trying to jump outside function: 822499A8
+ERROR: Switch case at 822498AC is trying to jump outside function: 822499A8
+ERROR: Switch case at 822498AC is trying to jump outside function: 822499A8
+ERROR: Switch case at 822498AC is trying to jump outside function: 822499A8
+ERROR: Switch case at 822498AC is trying to jump outside function: 822499A8
+ERROR: Switch case at 822498AC is trying to jump outside function: 822499A8
+ERROR: Switch case at 822498AC is trying to jump outside function: 822499A8
+ERROR: Switch case at 822498AC is trying to jump outside function: 822499A8
+ERROR: Switch case at 822498AC is trying to jump outside function: 822499C4
+ERROR: Switch case at 822498AC is trying to jump outside function: 822499E0
+ERROR: Switch case at 822498AC is trying to jump outside function: 822499FC
+ERROR: Switch case at 822498AC is trying to jump outside function: 82249A18
+ERROR: Switch case at 822498AC is trying to jump outside function: 82249A18
+ERROR: Switch case at 822498AC is trying to jump outside function: 82249A34
+ERROR: Switch case at 822498AC is trying to jump outside function: 82249A34
+ERROR: Switch case at 822498AC is trying to jump outside function: 82249A34
+ERROR: Switch case at 822498AC is trying to jump outside function: 82249A50
+ERROR: Switch case at 822498AC is trying to jump outside function: 82249A50
+---- other messages ----
+      1 Unexpected D3D color pack instruction at 82F775B8
+      1 Unexpected D3D color pack instruction at 82F65BF4
+      1 Unexpected D3D color pack instruction at 82C3F0AC
+      1 Unexpected D3D color pack instruction at 82A8006C
+      1 Unexpected D3D color pack instruction at 825F8064
