@@ -1,0 +1,5 @@
+changed files: 4
+arm64 build exit: 0  time: 0 min  errors: 0
+-rw-rw-rw- 1 codespace codespace 534252102 Dec  7 13:55 build-android/libmp3_ppc.a
+objects in library: 388
+---- errors ----
