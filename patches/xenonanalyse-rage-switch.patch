@@ -1,0 +1,57 @@
+diff --git a/XenonAnalyse/main.cpp b/XenonAnalyse/main.cpp
+index d08371e..63c3882 100644
+--- a/XenonAnalyse/main.cpp
++++ b/XenonAnalyse/main.cpp
+@@ -11,6 +11,7 @@
+ #define SWITCH_COMPUTED 1
+ #define SWITCH_BYTEOFFSET 2
+ #define SWITCH_SHORTOFFSET 3
++#define SWITCH_ABSOLUTE_RAGE 4 // lis, rlwinm, addi, lwzx (Rockstar RAGE / Max Payne 3 ordering)
+ 
+ struct SwitchTable
+ {
+@@ -29,6 +30,18 @@ void ReadTable(Image& image, SwitchTable& table)
+     ppc::Disassemble(code, table.base, insn);
+     pOffset = insn.operands[1] << 16;
+ 
++    if (table.type == SWITCH_ABSOLUTE_RAGE)
++    {
++        ppc::Disassemble(code + 2, table.base + 8, insn);
++        pOffset += insn.operands[2];
++        const auto* offsets = (be<uint32_t>*)image.Find(pOffset);
++        for (size_t i = 0; i < table.labels.size(); i++)
++        {
++            table.labels[i] = offsets[i];
++        }
++        return;
++    }
++
+     ppc::Disassemble(code + 1, table.base + 4, insn);
+     pOffset += insn.operands[2];
+ 
+@@ -260,6 +273,16 @@ int main(int argc, char** argv)
+         PPC_INST_BCTR,
+     };
+ 
++    uint32_t absoluteSwitchRage[] =
++    {
++        PPC_INST_LIS,
++        PPC_INST_RLWINM,
++        PPC_INST_ADDI,
++        PPC_INST_LWZX,
++        PPC_INST_MTCTR,
++        PPC_INST_BCTR,
++    };
++
+     uint32_t computedSwitch[] =
+     {
+         PPC_INST_LIS,
+@@ -297,6 +320,8 @@ int main(int argc, char** argv)
+ 
+     println("# ---- ABSOLUTE JUMPTABLE ----");
+     scanPattern(absoluteSwitch, std::size(absoluteSwitch), SWITCH_ABSOLUTE);
++    println("# ---- ABSOLUTE JUMPTABLE (RAGE ordering) ----");
++    scanPattern(absoluteSwitchRage, std::size(absoluteSwitchRage), SWITCH_ABSOLUTE_RAGE);
+ 
+     println("# ---- COMPUTED JUMPTABLE ----");
+     scanPattern(computedSwitch, std::size(computedSwitch), SWITCH_COMPUTED);
