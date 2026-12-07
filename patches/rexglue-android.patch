@@ -13,6 +13,18 @@ index 0000000..066fcfd
 +/** Returns the device API level (android_get_device_api_level). */
 +uint32_t GetAndroidAPILevel();
 +}  // namespace rex
+diff --git a/include/rex/platform/native_window.h b/include/rex/platform/native_window.h
+index c30344a..843e581 100644
+--- a/include/rex/platform/native_window.h
++++ b/include/rex/platform/native_window.h
+@@ -21,6 +21,7 @@ struct NativeWindow {
+     kCocoa,   /**< window is an NSWindow pointer and layer a CAMetalLayer pointer. */
+     kWayland, /**< window is a wl_surface pointer and display a wl_display pointer. */
+     kX11,     /**< window is an X11 Window id stored as an integer and display a Display pointer. */
++    kAndroid, /**< window is an ANativeWindow pointer. */
+   };
+   Type type = Type::kNone;
+   void* window = nullptr;
 diff --git a/include/rex/platform/thread.h b/include/rex/platform/thread.h
 index 73b856b..491d5eb 100644
 --- a/include/rex/platform/thread.h
@@ -374,3 +386,104 @@ index 9a80b9a..bf5c3fa 100644
  
  #include <rex/chrono.h>
  #include <rex/platform.h>
+diff --git a/src/gpu/CMakeLists.txt b/src/gpu/CMakeLists.txt
+index ce26b83..cc2eafc 100644
+--- a/src/gpu/CMakeLists.txt
++++ b/src/gpu/CMakeLists.txt
+@@ -16,7 +16,9 @@ target_include_directories(
+ )
+ rexglue_add_version_resource(rexgpu DESCRIPTION "ReXGlue graphics")
+ 
+-if (NOT WIN32 AND NOT APPLE)
++if (ANDROID)
++  target_link_libraries(rexgpu ${REX_GPU_SCOPE} android)
++elseif (NOT WIN32 AND NOT APPLE)
+   find_package(PkgConfig REQUIRED)
+   pkg_check_modules(X11_XCB REQUIRED x11-xcb)
+   pkg_check_modules(WAYLAND REQUIRED wayland-client)
+diff --git a/src/gpu/xenos/host/surface.cpp b/src/gpu/xenos/host/surface.cpp
+index e902a8a..66f0c7e 100644
+--- a/src/gpu/xenos/host/surface.cpp
++++ b/src/gpu/xenos/host/surface.cpp
+@@ -18,6 +18,8 @@ Surface::TypeIndex NativeSurface::GetType() const {
+       return kTypeIndexXCBWindow;
+     case NativeWindow::Type::kCocoa:
+       return kTypeIndexCAMetalLayer;
++    case NativeWindow::Type::kAndroid:
++      return kTypeIndexAndroidNativeWindow;
+     default:
+       return kTypeIndexWin32HWND;
+   }
+diff --git a/src/gpu/xenos/host/surface.h b/src/gpu/xenos/host/surface.h
+index 00cbec2..b313a27 100644
+--- a/src/gpu/xenos/host/surface.h
++++ b/src/gpu/xenos/host/surface.h
+@@ -36,6 +36,7 @@ class Surface : public rex::NonCopyable {
+     kTypeIndexXCBWindow,
+     kTypeIndexWin32HWND,
+     kTypeIndexCAMetalLayer, /**< Presented via MoltenVK with VK_EXT_metal_surface. */
++    kTypeIndexAndroidNativeWindow, /**< ANativeWindow via VK_KHR_android_surface. */
+   };
+   /** Bit mask of `TypeIndex` values, 1 bit per surface type. */
+   using TypeFlags = u32;
+@@ -44,6 +45,7 @@ class Surface : public rex::NonCopyable {
+     kTypeFlagXCBWindow = static_cast<TypeFlags>(1) << kTypeIndexXCBWindow,
+     kTypeFlagWin32HWND = static_cast<TypeFlags>(1) << kTypeIndexWin32HWND,
+     kTypeFlagCAMetalLayer = static_cast<TypeFlags>(1) << kTypeIndexCAMetalLayer,
++    kTypeFlagAndroidNativeWindow = static_cast<TypeFlags>(1) << kTypeIndexAndroidNativeWindow,
+   };
+ 
+   virtual ~Surface() = default;
+diff --git a/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp b/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
+index eab5887..9b2393f 100644
+--- a/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
++++ b/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
+@@ -157,6 +157,11 @@ gpu::Surface::TypeFlags VulkanPresenter::GetSurfaceTypesSupportedByInstance(
+     type_flags |= gpu::Surface::kTypeFlagWin32HWND;
+   }
+ #endif
++#if REX_PLATFORM_ANDROID
++  if (instance_extensions.ext_KHR_android_surface) {
++    type_flags |= gpu::Surface::kTypeFlagAndroidNativeWindow;
++  }
++#endif
+ #if REX_PLATFORM_MAC
+   if (instance_extensions.ext_EXT_metal_surface) {
+     type_flags |= gpu::Surface::kTypeFlagCAMetalLayer;
+@@ -285,6 +290,18 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(
+     }
+     VkResult vulkan_surface_create_result = VK_ERROR_UNKNOWN;
+     switch (surface_type) {
++#if REX_PLATFORM_ANDROID
++      case gpu::Surface::kTypeIndexAndroidNativeWindow: {
++        auto& android_surface = static_cast<const gpu::NativeSurface&>(new_surface);
++        VkAndroidSurfaceCreateInfoKHR surface_create_info;
++        surface_create_info.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
++        surface_create_info.pNext = nullptr;
++        surface_create_info.flags = 0;
++        surface_create_info.window = static_cast<ANativeWindow*>(android_surface.GetHWND());
++        vulkan_surface_create_result = ifn.vkCreateAndroidSurfaceKHR(
++            instance, &surface_create_info, nullptr, &paint_context_.vulkan_surface);
++      } break;
++#endif
+ #if REX_PLATFORM_GNU_LINUX
+       case gpu::Surface::kTypeIndexXCBWindow: {
+         auto& xcb_window_surface = static_cast<const gpu::NativeSurface&>(new_surface);
+diff --git a/src/ui/sdl3/sdl3_ui_driver.cpp b/src/ui/sdl3/sdl3_ui_driver.cpp
+index 66350ba..313c39f 100644
+--- a/src/ui/sdl3/sdl3_ui_driver.cpp
++++ b/src/ui/sdl3/sdl3_ui_driver.cpp
+@@ -721,6 +721,13 @@ Result<NativeWindow> SDL3UIDriver::GetNativeWindow() const {
+ #endif
+     return result;
+   }
++#if defined(__ANDROID__)
++  if (void* anw = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr)) {
++    result.type = NativeWindow::Type::kAndroid;
++    result.window = anw;
++    return result;
++  }
++#endif
+   if (void* surface =
+           SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr)) {
+     result.type = NativeWindow::Type::kWayland;

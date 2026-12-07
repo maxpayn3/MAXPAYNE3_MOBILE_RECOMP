@@ -46,7 +46,7 @@ fi
   echo "---- configure errors ----"
   grep -E "CMake Error" -A6 logs/android_configure.log | head -60
   echo "---- built .so / executables ----"
-  find $BUILD -name "*.so" 2>/dev/null | sed "s#$BUILD/##" | head -40
+  find $SDK/out/linux-arm64 -maxdepth 1 -name "*.so" 2>/dev/null | xargs -r ls -la | head -40
   echo "---- failing targets ----"
   grep "^FAILED:" logs/android_build.log 2>/dev/null | sed -E 's#.*/src/#src/#' | sort -u | head -80
   echo "---- error types ----"
