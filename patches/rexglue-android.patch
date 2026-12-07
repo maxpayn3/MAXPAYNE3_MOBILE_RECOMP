@@ -1,0 +1,296 @@
+diff --git a/include/rex/main_android.h b/include/rex/main_android.h
+new file mode 100644
+index 0000000..066fcfd
+--- /dev/null
++++ b/include/rex/main_android.h
+@@ -0,0 +1,9 @@
++#pragma once
++// Android helpers for the ReXGlue runtime (MP3 Android port, CATONIX).
++#include <cstdint>
++#include <rex/platform.h>
++
++namespace rex {
++/** Returns the device API level (android_get_device_api_level). */
++uint32_t GetAndroidAPILevel();
++}  // namespace rex
+diff --git a/include/rex/platform/thread.h b/include/rex/platform/thread.h
+index 73b856b..491d5eb 100644
+--- a/include/rex/platform/thread.h
++++ b/include/rex/platform/thread.h
+@@ -337,6 +337,14 @@ struct REX_API Fiber {
+ #if REX_PLATFORM_WIN32
+   void* handle_ = nullptr;
+   bool is_thread_fiber_ = false;
++#elif REX_PLATFORM_ANDROID
++  void* sp_ = nullptr;  // saved stack pointer (aarch64 context switch, no ucontext in bionic)
++  std::vector<u8> stack_;
++  void (*entry_)(void*) = nullptr;
++  void* arg_ = nullptr;
++  bool is_thread_fiber_ = false;
++
++  static void Trampoline();
+ #elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+   ucontext_t context_{};
+   std::vector<u8> stack_;
+diff --git a/src/base/CMakeLists.txt b/src/base/CMakeLists.txt
+index 91d0546..1f31327 100644
+--- a/src/base/CMakeLists.txt
++++ b/src/base/CMakeLists.txt
+@@ -135,6 +135,10 @@ elseif (UNIX)
+   else ()
+     target_sources(rexbase PRIVATE platform/locale_posix.cpp)
+   endif ()
++  if (ANDROID)
++    target_sources(rexbase PRIVATE main_android.cpp)
++    target_link_libraries(rexbase PUBLIC log android)
++  endif ()
+   # These define _XOPEN_SOURCE before any system header, which a precompiled header would precede.
+   set_source_files_properties(
+     exception_handler_posix.cpp fiber_posix.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+diff --git a/src/base/crash_posix.cpp b/src/base/crash_posix.cpp
+index 51824a1..33c7373 100644
+--- a/src/base/crash_posix.cpp
++++ b/src/base/crash_posix.cpp
+@@ -20,7 +20,28 @@
+ #include <cstring>
+ #include <format>
+ 
++#if defined(__ANDROID__)
++#include <unwind.h>
++namespace {
++struct RexUnwindState { void** frames; int max; int count; };
++_Unwind_Reason_Code RexUnwindCallback(struct _Unwind_Context* ctx, void* arg) {
++  auto* st = static_cast<RexUnwindState*>(arg);
++  uintptr_t pc = _Unwind_GetIP(ctx);
++  if (pc) {
++    if (st->count >= st->max) return _URC_END_OF_STACK;
++    st->frames[st->count++] = reinterpret_cast<void*>(pc);
++  }
++  return _URC_NO_REASON;
++}
++int backtrace(void** frames, int max) {
++  RexUnwindState st{frames, max, 0};
++  _Unwind_Backtrace(RexUnwindCallback, &st);
++  return st.count;
++}
++}  // namespace
++#else
+ #include <execinfo.h>
++#endif
+ #include <pthread.h>
+ #include <signal.h>
+ #include <sys/mman.h>
+diff --git a/src/base/fiber_posix.cpp b/src/base/fiber_posix.cpp
+index 56268eb..a3438a1 100644
+--- a/src/base/fiber_posix.cpp
++++ b/src/base/fiber_posix.cpp
+@@ -4,7 +4,131 @@
+ #endif
+ 
+ #include <rex/platform.h>
+-#if REX_PLATFORM_LINUX || REX_PLATFORM_MAC
++#if REX_PLATFORM_ANDROID
++// Bionic has no getcontext/makecontext/swapcontext. aarch64 fibers switch the callee-saved
++// registers (x19-x30, d8-d15) and the stack pointer directly. (MP3 Android port, CATONIX)
++
++#include <rex/platform/thread.h>
++
++#include <cassert>
++#include <cstdint>
++#include <cstdlib>
++#include <memory>
++
++extern "C" void rex_fiber_switch(void** save_sp, void* load_sp);
++extern "C" void rex_fiber_entry();
++
++__asm__(
++    ".text\n"
++    ".globl rex_fiber_switch\n"
++    ".hidden rex_fiber_switch\n"
++    ".type rex_fiber_switch, %function\n"
++    ".p2align 4\n"
++    "rex_fiber_switch:\n"
++    "  sub sp, sp, #160\n"
++    "  stp x19, x20, [sp, #0]\n"
++    "  stp x21, x22, [sp, #16]\n"
++    "  stp x23, x24, [sp, #32]\n"
++    "  stp x25, x26, [sp, #48]\n"
++    "  stp x27, x28, [sp, #64]\n"
++    "  stp x29, x30, [sp, #80]\n"
++    "  stp d8, d9, [sp, #96]\n"
++    "  stp d10, d11, [sp, #112]\n"
++    "  stp d12, d13, [sp, #128]\n"
++    "  stp d14, d15, [sp, #144]\n"
++    "  mov x9, sp\n"
++    "  str x9, [x0]\n"
++    "  mov sp, x1\n"
++    "  ldp x19, x20, [sp, #0]\n"
++    "  ldp x21, x22, [sp, #16]\n"
++    "  ldp x23, x24, [sp, #32]\n"
++    "  ldp x25, x26, [sp, #48]\n"
++    "  ldp x27, x28, [sp, #64]\n"
++    "  ldp x29, x30, [sp, #80]\n"
++    "  ldp d8, d9, [sp, #96]\n"
++    "  ldp d10, d11, [sp, #112]\n"
++    "  ldp d12, d13, [sp, #128]\n"
++    "  ldp d14, d15, [sp, #144]\n"
++    "  add sp, sp, #160\n"
++    "  ret\n"
++    ".size rex_fiber_switch, .-rex_fiber_switch\n"
++    ".globl rex_fiber_entry\n"
++    ".hidden rex_fiber_entry\n"
++    ".type rex_fiber_entry, %function\n"
++    ".p2align 4\n"
++    "rex_fiber_entry:\n"
++    "  mov x29, #0\n"
++    "  mov x30, #0\n"
++    "  blr x19\n"
++    "  brk #0\n"
++    ".size rex_fiber_entry, .-rex_fiber_entry\n");
++
++namespace rex::platform {
++
++namespace {
++thread_local Fiber* g_current_fiber = nullptr;
++}  // namespace
++
++Fiber* Fiber::GetCurrent() {
++  return g_current_fiber;
++}
++
++Fiber* Fiber::ConvertCurrentThread() {
++  auto f = std::make_unique<Fiber>();
++  f->is_thread_fiber_ = true;
++  g_current_fiber = f.get();
++  return f.release();
++}
++
++Fiber* Fiber::Create(size_t stack_size, void (*entry)(void*), void* arg) {
++  auto f = std::make_unique<Fiber>();
++  f->entry_ = entry;
++  f->arg_ = arg;
++  if (stack_size < 64 * 1024) {
++    stack_size = 64 * 1024;
++  }
++  f->stack_.resize(stack_size);
++
++  uintptr_t top = reinterpret_cast<uintptr_t>(f->stack_.data() + f->stack_.size());
++  top &= ~uintptr_t(15);
++  uint64_t* frame = reinterpret_cast<uint64_t*>(top - 160);
++  for (int i = 0; i < 20; ++i) {
++    frame[i] = 0;
++  }
++  void (*tramp)() = &Fiber::Trampoline;
++  frame[0] = reinterpret_cast<uint64_t>(tramp);              // x19 -> called by rex_fiber_entry
++  frame[11] = reinterpret_cast<uint64_t>(&rex_fiber_entry);  // x30 (return address)
++  f->sp_ = frame;
++  return f.release();
++}
++
++/*static*/ void Fiber::Trampoline() {
++  Fiber* f = g_current_fiber;
++  f->entry_(f->arg_);
++  // A fiber entry must never return; there is no context to go back to.
++  std::abort();
++}
++
++void Fiber::SwitchTo(Fiber* target) {
++  Fiber* from = g_current_fiber;
++  g_current_fiber = target;
++  rex_fiber_switch(&from->sp_, target->sp_);
++}
++
++void Fiber::Destroy() {
++  if (is_thread_fiber_) {
++    if (g_current_fiber == this) {
++      g_current_fiber = nullptr;
++    }
++  } else {
++    assert(this != g_current_fiber && "Destroy called on the currently running fiber");
++  }
++  delete this;
++}
++
++}  // namespace rex::platform
++
++#elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+ 
+ #include <rex/platform/thread.h>
+ 
+@@ -75,4 +199,4 @@ void Fiber::Destroy() {
+ 
+ }  // namespace rex::platform
+ 
+-#endif  // REX_PLATFORM_LINUX || REX_PLATFORM_MAC
++#endif  // REX_PLATFORM_ANDROID / LINUX / MAC
+diff --git a/src/base/main_android.cpp b/src/base/main_android.cpp
+new file mode 100644
+index 0000000..e2415a7
+--- /dev/null
++++ b/src/base/main_android.cpp
+@@ -0,0 +1,10 @@
++#include <rex/main_android.h>
++
++#include <android/api-level.h>
++
++namespace rex {
++uint32_t GetAndroidAPILevel() {
++  static const uint32_t level = static_cast<uint32_t>(android_get_device_api_level());
++  return level;
++}
++}  // namespace rex
+diff --git a/src/base/memory_posix.cpp b/src/base/memory_posix.cpp
+index ab06f5e..408e539 100644
+--- a/src/base/memory_posix.cpp
++++ b/src/base/memory_posix.cpp
+@@ -11,6 +11,10 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <rex/platform.h>
++#if defined(__ANDROID__)
++#include <rex/main_android.h>
++#endif
+ #include <array>
+ #include <cerrno>
+ #include <cstddef>
+@@ -334,7 +338,7 @@ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out) {
+ }
+ 
+ FileMappingHandle CreateFileMappingHandle(const std::filesystem::path& path, size_t length,
+-                                          PageAccess access, [[maybe_unused]] bool commit) {
++                                          [[maybe_unused]] PageAccess access, [[maybe_unused]] bool commit) {
+ #if REX_PLATFORM_ANDROID
+   if (android_ASharedMemory_create_) {
+     int sharedmem_fd = android_ASharedMemory_create_(path.c_str(), length);
+@@ -419,7 +423,7 @@ void RemoveStaleFileMappings([[maybe_unused]] std::string_view prefix) {
+ #endif
+ }
+ 
+-void CloseFileMappingHandle(FileMappingHandle handle, const std::filesystem::path& path) {
++void CloseFileMappingHandle(FileMappingHandle handle, [[maybe_unused]] const std::filesystem::path& path) {
+   close(handle);
+ #if !REX_PLATFORM_ANDROID
+   auto full_path = BuildSHMName(path);
+diff --git a/src/filesystem/host_file_posix.cpp b/src/filesystem/host_file_posix.cpp
+index 9a80b9a..bf5c3fa 100644
+--- a/src/filesystem/host_file_posix.cpp
++++ b/src/filesystem/host_file_posix.cpp
+@@ -10,6 +10,17 @@
+ #include <fcntl.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
++#if defined(__ANDROID__)
++#include <sys/syscall.h>
++#ifndef RENAME_NOREPLACE
++#define RENAME_NOREPLACE (1 << 0)
++#endif
++static int rex_renameat2(int olddirfd, const char* oldpath, int newdirfd, const char* newpath,
++                         unsigned int flags) {
++  return static_cast<int>(syscall(__NR_renameat2, olddirfd, oldpath, newdirfd, newpath, flags));
++}
++#define renameat2 rex_renameat2
++#endif
+ 
+ #include <rex/chrono.h>
+ #include <rex/platform.h>
