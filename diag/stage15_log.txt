@@ -1,0 +1,11 @@
+===== MP3 stage15: ReXGlue runtime -> Android ARM64 =====
+NDK: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/android-ndk-r29
+disc list: /workspaces/MAXPAYNE3_MOBILE_RECOMP/diag/disc1_list.txt
+disc list: /workspaces/MAXPAYNE3_MOBILE_RECOMP/diag/disc2_list.txt
+--- 1. applying Android patch to the SDK ---
+✓ patch applied
+--- 2. configure ---
+configure exit: 0
+--- 3. build ---
+build exit: 0  time: 3 min  errors: 0
+===== stage15 DONE =====

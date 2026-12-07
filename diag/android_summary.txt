@@ -1,23 +1,25 @@
-stage: stage14   NDK: android-ndk-r29
-configure exit: 0   build exit: 1   errors: 5
+stage: stage15   NDK: android-ndk-r29
+configure exit: 0   build exit: 0   errors: 0
 ---- configure errors ----
 ---- built .so / executables ----
+-rwxrwxrwx 1 codespace codespace  8859040 Dec  7 14:26 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/libSDL3.so
+-rwxrwxrwx 1 codespace codespace  3261944 Dec  7 15:11 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexapp.so
+-rwxrwxrwx 1 codespace codespace  1157248 Dec  7 15:09 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexapu-sdl3.so
+-rwxrwxrwx 1 codespace codespace   799568 Dec  7 15:09 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexapu.so
+-rwxrwxrwx 1 codespace codespace 32159168 Dec  7 15:08 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexbase.so
+-rwxrwxrwx 1 codespace codespace 10858296 Dec  7 15:08 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexfilesystem.so
+-rwxrwxrwx 1 codespace codespace  4558040 Dec  7 15:08 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexgpu-xenos-null.so
+-rwxrwxrwx 1 codespace codespace 51899256 Dec  7 15:09 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexgpu-xenos-vulkan.so
+-rwxrwxrwx 1 codespace codespace  1589560 Dec  7 15:08 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexgpu.so
+-rwxrwxrwx 1 codespace codespace   933112 Dec  7 15:09 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexhid-sdl3.so
+-rwxrwxrwx 1 codespace codespace  3185776 Dec  7 15:09 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexhid.so
+-rwxrwxrwx 1 codespace codespace 30006760 Dec  7 15:10 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexkernel.so
+-rwxrwxrwx 1 codespace codespace  2486744 Dec  7 15:08 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexppc.so
+-rwxrwxrwx 1 codespace codespace  1681296 Dec  7 15:09 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexui-sdl3.so
+-rwxrwxrwx 1 codespace codespace  7728032 Dec  7 15:09 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexui.so
+-rwxrwxrwx 1 codespace codespace 15871504 Dec  7 15:11 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexxam.so
+-rwxrwxrwx 1 codespace codespace  1269560 Dec  7 15:11 /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexxbdm.so
 ---- failing targets ----
-FAILED: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexgpu.so 
 ---- error types ----
-      1 unable to find library -lxcb
-      1 unable to find library -lwayland-client
-      1 unable to find library -lX11-xcb
-      1 unable to find library -lX11
-      1 linker command failed with exit code 1 (use -v to see invocation)
 ---- errors with location ----
-clang++: error: linker command failed with exit code 1 (use -v to see invocation)
-ld.lld: error: unable to find library -lX11
-ld.lld: error: unable to find library -lX11-xcb
-ld.lld: error: unable to find library -lwayland-client
-ld.lld: error: unable to find library -lxcb
 ---- linker errors ----
-      1 ld.lld: error: unable to find library -lxcb
-      1 ld.lld: error: unable to find library -lwayland-client
-      1 ld.lld: error: unable to find library -lX11-xcb
-      1 ld.lld: error: unable to find library -lX11
