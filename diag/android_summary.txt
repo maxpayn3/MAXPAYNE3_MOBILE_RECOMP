@@ -1,24 +1,12 @@
-stage: stage11   NDK: android-ndk-r29
-configure exit: 0   build exit: 1   errors: 8
+stage: stage12   NDK: android-ndk-r29
+configure exit: 0   build exit: 1   errors: 2
 ---- configure errors ----
 ---- built .so / executables ----
 ---- failing targets ----
-FAILED: src/base/CMakeFiles/rexbase.dir/memory_posix.cpp.o 
 FAILED: src/base/CMakeFiles/rexbase.dir/threading_posix.cpp.o 
 ---- error types ----
-      2 use of undeclared identifier 'current_thread'; did you mean 'g_current_thread'?
-      2 no member named 'copy_truncating' in namespace 'rex'
-      1 use of undeclared identifier 'pthread_mutex_consistent'; did you mean 'pthread_mutex_destroy'?
-      1 use of undeclared identifier 'PTHREAD_MUTEX_ROBUST'
-      1 unused function 'BuildSHMName' [-Werror,-Wunused-function]
-      1 declaration shadows a local variable [-Werror,-Wshadow]
+      2 no member named 'CopyTruncating' in namespace 'rex'; did you mean 'string::CopyTruncating'?
 ---- errors with location ----
-src/base/memory_posix.cpp:70:20: error: unused function 'BuildSHMName' [-Werror,-Wunused-function]
-src/base/threading_posix.cpp:1142:37: error: declaration shadows a local variable [-Werror,-Wshadow]
-src/base/threading_posix.cpp:1143:14: error: no member named 'copy_truncating' in namespace 'rex'
-src/base/threading_posix.cpp:1178:10: error: no member named 'copy_truncating' in namespace 'rex'
-src/base/threading_posix.cpp:2187:40: error: use of undeclared identifier 'current_thread'; did you mean 'g_current_thread'?
-src/base/threading_posix.cpp:2188:5: error: use of undeclared identifier 'current_thread'; did you mean 'g_current_thread'?
-src/base/threading_posix.cpp:446:46: error: use of undeclared identifier 'PTHREAD_MUTEX_ROBUST'
-src/base/threading_posix.cpp:615:7: error: use of undeclared identifier 'pthread_mutex_consistent'; did you mean 'pthread_mutex_destroy'?
+src/base/threading_posix.cpp:1144:9: error: no member named 'CopyTruncating' in namespace 'rex'; did you mean 'string::CopyTruncating'?
+src/base/threading_posix.cpp:1179:5: error: no member named 'CopyTruncating' in namespace 'rex'; did you mean 'string::CopyTruncating'?
 ---- linker errors ----
