@@ -7,8 +7,8 @@ android {
         applicationId "com.catonix.maxpayne3"
         minSdk 29
         targetSdk 35
-        versionCode 3
-        versionName "0.1.2"
+        versionCode 4
+        versionName "0.1.3"
         ndk { abiFilters 'arm64-v8a' }
     }
     sourceSets.main {
@@ -18,8 +18,25 @@ android {
     packaging {
         jniLibs { useLegacyPackaging = true }   // extract .so files: ReXGlue finds its modules next to libmain.so
     }
+    // One fixed CATONIX signing key (CI secret) so every build installs as an update.
+    def ks = System.getenv("MP3_KEYSTORE")
+    def hasKey = ks != null && new File(ks).exists()
+    signingConfigs {
+        catonix {
+            if (hasKey) {
+                storeFile file(ks)
+                storePassword System.getenv("MP3_KEYSTORE_PASSWORD")
+                keyAlias "catonix"
+                keyPassword System.getenv("MP3_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
-        release { minifyEnabled false }
+        debug { if (hasKey) signingConfig signingConfigs.catonix }
+        release {
+            minifyEnabled false
+            if (hasKey) signingConfig signingConfigs.catonix
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

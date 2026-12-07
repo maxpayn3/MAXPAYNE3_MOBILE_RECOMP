@@ -9,13 +9,22 @@ cd "$ROOT"; mkdir -p logs diag out game
 REX_COMMIT=0834472ee354e10b90555019c89a921dc14369f0
 SDK=$ROOT/tools/rexglue-sdk
 
-echo "::group::Clang 20 + build deps"
+echo "::group::Build deps"
+sudo apt-get install -y ccache >/dev/null
+if [ ! -x $SDK/out/linux-amd64/Release/rexglue ]; then   # clang 20 is only needed to build the host tool
 wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh && sudo bash /tmp/llvm.sh 20 >/dev/null
-sudo apt-get install -y ccache lld-20 g++-13 libstdc++-13-dev ninja-build libgtk-3-dev libx11-xcb-dev libxss-dev \
+sudo apt-get install -y lld-20 g++-13 libstdc++-13-dev ninja-build libgtk-3-dev libx11-xcb-dev libxss-dev \
   libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev libdecor-0-dev \
   libasound2-dev libpulse-dev libpipewire-0.3-dev >/dev/null
-clang-20 --version | head -1; cmake --version | head -1
+clang-20 --version | head -1
+fi
+cmake --version | head -1
 echo "::endgroup::"
+if [ -n "$MP3_KEYSTORE_B64" ]; then
+  echo "$MP3_KEYSTORE_B64" | base64 -d > /mnt/mp3/mp3.keystore && export MP3_KEYSTORE=/mnt/mp3/mp3.keystore && echo "✓ CATONIX signing key"
+else
+  echo "! no MP3_KEYSTORE_B64 secret: debug key (each build needs a reinstall)"
+fi
 
 echo "::group::ReXGlue SDK $REX_COMMIT"
 if [ ! -d $SDK/.git ]; then

@@ -1,3 +1,18 @@
+diff --git a/cmake/rexglue_link_audit.cmake b/cmake/rexglue_link_audit.cmake
+index f1b3037..29d2969 100644
+--- a/cmake/rexglue_link_audit.cmake
++++ b/cmake/rexglue_link_audit.cmake
+@@ -306,7 +306,9 @@ function (rexglue_audit_host_allocator)
+   endif ()
+ endfunction ()
+ 
+-rexglue_audit_host_allocator()
++if (NOT ANDROID)  # Android uses the C++ runtime allocator (see rexglue_link_host_allocator)
++  rexglue_audit_host_allocator()
++endif ()
+ 
+ # Lists every target that a target links or takes objects from, through the targets in between.
+ function (_rexglue_link_closure target_name out_var)
 diff --git a/cmake/rexglue_project.cmake b/cmake/rexglue_project.cmake
 index 8bba6f6..247ac11 100644
 --- a/cmake/rexglue_project.cmake
@@ -25,7 +40,7 @@ index 8bba6f6..247ac11 100644
    )
  
 diff --git a/cmake/rexglue_target.cmake b/cmake/rexglue_target.cmake
-index 3ebd7b9..d4ed937 100644
+index 3ebd7b9..7885ad5 100644
 --- a/cmake/rexglue_target.cmake
 +++ b/cmake/rexglue_target.cmake
 @@ -118,7 +118,12 @@ function (rexglue_cpu_flags out_var)
@@ -42,6 +57,19 @@ index 3ebd7b9..d4ed937 100644
    endif ()
    if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
      list(APPEND flags -msse4.1)
+@@ -178,6 +183,12 @@ endfunction ()
+ # allocated in one binary can be freed in another. Static libraries are skipped because they link
+ # into a binary that has the forwarders.
+ function (rexglue_link_host_allocator target_name)
++  # Android: libraries are loaded with dlopen, so each .so would bind its own operator new/delete
++  # while libc++_shared.so keeps the system one. Memory then crosses allocators and aborts
++  # ("pointer was not made by the host allocator"). Use the C++ runtime's allocator everywhere.
++  if (ANDROID)
++    return()
++  endif ()
+   get_target_property(target_type ${target_name} TYPE)
+   if (target_type STREQUAL "EXECUTABLE"
+       OR target_type STREQUAL "SHARED_LIBRARY"
 diff --git a/include/rex/main_android.h b/include/rex/main_android.h
 new file mode 100644
 index 0000000..066fcfd

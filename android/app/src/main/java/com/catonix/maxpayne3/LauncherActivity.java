@@ -31,6 +31,8 @@ import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -208,13 +210,41 @@ public class LauncherActivity extends Activity {
                     copy(trace, o);
                 }
             }
+            File zip = zipLogs(stamp);
             String what = last.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE ? "native crash"
                     : last.getReason() == ApplicationExitInfo.REASON_CRASH ? "Java crash"
                     : last.getReason() == ApplicationExitInfo.REASON_EXIT_SELF ? "exited" : "ended (reason " + last.getReason() + ")";
-            return "Last run: " + what + " - report saved to Download/MP3Mobile/logs/crash_" + stamp + ".txt";
+            return "Last run: " + what + "\nSend this file: Download/MP3Mobile/" + (zip != null ? zip.getName() : "logs");
         } catch (Exception e) {
             return "Crash report failed: " + e;
         }
+    }
+
+    /** Packs every log of the last run into Download/MP3Mobile/MP3Mobile_logs_<time>.zip. */
+    private File zipLogs(String stamp) {
+        File dir = logDir();
+        File zip = new File(dir.getParentFile(), "MP3Mobile_logs_" + stamp + ".zip");
+        try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(zip))) {
+            File[] files = dir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (!f.isFile()) continue;
+                    z.putNextEntry(new ZipEntry(f.getName()));
+                    copyKeepOpen(new java.io.FileInputStream(f), z);
+                    z.closeEntry();
+                }
+            }
+            return zip;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void copyKeepOpen(InputStream in, OutputStream out) throws java.io.IOException {
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
     }
 
     private static void copy(InputStream in, OutputStream out) throws java.io.IOException {

@@ -60,6 +60,9 @@ jobs:
 
       - name: Build
         run: bash ci/build_all.sh
+        env:
+          MP3_KEYSTORE_B64: ${{ secrets.MP3_KEYSTORE_B64 }}
+          MP3_KEYSTORE_PASSWORD: ${{ secrets.MP3_KEYSTORE_PASSWORD }}
 
       - name: Upload APK
         if: success()
