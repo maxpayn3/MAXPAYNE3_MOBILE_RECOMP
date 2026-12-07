@@ -1,0 +1,4 @@
+===== MP3 stage16: game -> libmain.so (Android ARM64) =====
+NDK: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/android-ndk-r29
+host rexglue: 
+✗ host rexglue tool missing (run stage9.sh)
