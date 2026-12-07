@@ -22,10 +22,18 @@ git -C $SDK checkout -q -- . && git -C $SDK clean -qfd -e out
 git -C $SDK apply --whitespace=nowarn "$ROOT/patches/rexglue-android.patch" && echo "✓ patch applied" || { echo "✗ patch failed"; exit 1; }
 
 echo "--- 2. configure ---"
-cmake -S mp3rex -B $BUILD -G Ninja \
+LAUNCH=""; PCHFLAG=""
+if command -v ccache >/dev/null; then
+  LAUNCH="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+  PCHFLAG="-Xclang -fno-pch-timestamp"
+  export CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime
+  export CCACHE_COMPILERCHECK=content
+  ccache -z >/dev/null; echo "ccache: on ($(ccache -s | grep -i 'cache size' | head -1))"
+fi
+cmake -S mp3rex -B $BUILD -G Ninja $LAUNCH \
   -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_shared \
-  -DCMAKE_C_FLAGS="-march=armv8.2-a -fno-emulated-tls" -DCMAKE_CXX_FLAGS="-march=armv8.2-a -fno-emulated-tls" \
+  -DCMAKE_C_FLAGS="-march=armv8.2-a -fno-emulated-tls" -DCMAKE_CXX_FLAGS="-march=armv8.2-a -fno-emulated-tls $PCHFLAG" \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DREXSDK_DIR=$SDK -DREXGLUE_HOST_TOOL=$HOST_REX \
   -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_ENABLE_TRACY=OFF > logs/game_configure.log 2>&1
@@ -39,6 +47,7 @@ if [ $CRC -eq 0 ]; then
   BRC=$?
   ERRS=$(grep -c " error: " logs/game_build.log)
   echo "build exit: $BRC  time: $(( ($(date +%s)-START)/60 )) min  errors: $ERRS"
+  command -v ccache >/dev/null && ccache -s | grep -iE "hits|misses|cache size" | head -6
 fi
 LIB=$(find $BUILD -name libmain.so | head -1)
 

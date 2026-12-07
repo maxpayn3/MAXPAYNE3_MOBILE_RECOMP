@@ -34,13 +34,29 @@ jobs:
           mkdir -p mp3rex && ln -sfn /mnt/mp3/out mp3rex/out
           sha1sum game/default.xex
 
-      - name: Cache NDK + SDK clone
+      - name: Cache NDK + Gradle + Android SDK
         uses: actions/cache@v4
         with:
           path: |
             /mnt/mp3/tools/android-ndk-r29
             /mnt/mp3/tools/gradle-8.12
-          key: tools-ndk-r29-gradle-8.12
+            /mnt/mp3/tools/android-sdk
+          key: tools-ndk-r29-gradle-8.12-sdk35
+
+      - name: Cache host rexglue tool
+        uses: actions/cache@v4
+        with:
+          path: /mnt/mp3/tools/rexglue-sdk/out/linux-amd64
+          key: host-rexglue-0834472
+
+      - name: Cache compiler output (ccache)
+        uses: actions/cache@v4
+        with:
+          path: /mnt/mp3/ccache
+          key: ccache-${{ hashFiles('patches/rexglue-android.patch', 'mp3rex/**') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ hashFiles('patches/rexglue-android.patch', 'mp3rex/**') }}-
+            ccache-
 
       - name: Build
         run: bash ci/build_all.sh

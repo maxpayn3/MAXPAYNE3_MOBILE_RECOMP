@@ -1,6 +1,8 @@
 package com.catonix.maxpayne3;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -21,7 +23,14 @@ import android.widget.TextView;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -153,6 +162,66 @@ public class LauncherActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refresh();
+        String report = saveCrashReport();
+        if (report != null) status.append("\n" + report);
+    }
+
+    static File logDir() {
+        File d = new File(Environment.getExternalStorageDirectory(), "Download/MP3Mobile/logs");
+        d.mkdirs();
+        return d;
+    }
+
+    /** After the game process ends, saves why it ended (Android exit info + tombstone) and logcat. */
+    private String saveCrashReport() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !hasStorage()) return null;
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            long seen = prefs.getLong("last_exit_ts", 0);
+            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            List<ApplicationExitInfo> exits = am.getHistoricalProcessExitReasons(getPackageName(), 0, 10);
+            ApplicationExitInfo last = null;
+            for (ApplicationExitInfo e : exits) {
+                if (e.getProcessName().endsWith(":game") && e.getTimestamp() > seen) { last = e; break; }
+            }
+            if (last == null) return null;
+            prefs.edit().putLong("last_exit_ts", last.getTimestamp()).commit();
+            String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date(last.getTimestamp()));
+            File dir = logDir();
+            StringBuilder sb = new StringBuilder();
+            sb.append("Max Payne 3 Mobile ").append(BuildConfigVersion()).append("\n");
+            sb.append("device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+              .append("  SoC: ").append(Build.SOC_MANUFACTURER).append(" ").append(Build.SOC_MODEL)
+              .append("  Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+            sb.append("reason: ").append(last.getReason()).append("  status: ").append(last.getStatus())
+              .append("  importance: ").append(last.getImportance()).append("\n");
+            sb.append("description: ").append(last.getDescription()).append("\n");
+            try (OutputStream o = new FileOutputStream(new File(dir, "crash_" + stamp + ".txt"))) {
+                o.write(sb.toString().getBytes());
+                o.write("\n---- logcat (this app) ----\n".getBytes());
+                Process p = Runtime.getRuntime().exec(new String[] {"logcat", "-d", "-v", "threadtime"});
+                copy(p.getInputStream(), o);
+            }
+            InputStream trace = last.getTraceInputStream();
+            if (trace != null) {
+                try (OutputStream o = new FileOutputStream(new File(dir, "crash_" + stamp + ".tombstone"))) {
+                    copy(trace, o);
+                }
+            }
+            String what = last.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE ? "native crash"
+                    : last.getReason() == ApplicationExitInfo.REASON_CRASH ? "Java crash"
+                    : last.getReason() == ApplicationExitInfo.REASON_EXIT_SELF ? "exited" : "ended (reason " + last.getReason() + ")";
+            return "Last run: " + what + " - report saved to Download/MP3Mobile/logs/crash_" + stamp + ".txt";
+        } catch (Exception e) {
+            return "Crash report failed: " + e;
+        }
+    }
+
+    private static void copy(InputStream in, OutputStream out) throws java.io.IOException {
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
     }
 
     private void play() {

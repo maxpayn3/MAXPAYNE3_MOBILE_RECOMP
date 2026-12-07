@@ -2,6 +2,8 @@
 # MAX PAYNE 3 MOBILE - full CI build (GitHub Actions): host codegen tool -> libmain.so -> APK
 set -o pipefail
 export MP3_ROOT=${MP3_ROOT:-$GITHUB_WORKSPACE}
+export CCACHE_DIR=${CCACHE_DIR:-/mnt/mp3/ccache}
+export CCACHE_MAXSIZE=6G
 ROOT=$MP3_ROOT
 cd "$ROOT"; mkdir -p logs diag out game
 REX_COMMIT=0834472ee354e10b90555019c89a921dc14369f0
@@ -9,7 +11,7 @@ SDK=$ROOT/tools/rexglue-sdk
 
 echo "::group::Clang 20 + build deps"
 wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh && sudo bash /tmp/llvm.sh 20 >/dev/null
-sudo apt-get install -y lld-20 g++-13 libstdc++-13-dev ninja-build libgtk-3-dev libx11-xcb-dev libxss-dev \
+sudo apt-get install -y ccache lld-20 g++-13 libstdc++-13-dev ninja-build libgtk-3-dev libx11-xcb-dev libxss-dev \
   libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev libdecor-0-dev \
   libasound2-dev libpulse-dev libpipewire-0.3-dev >/dev/null
 clang-20 --version | head -1; cmake --version | head -1
@@ -25,8 +27,12 @@ git -C $SDK log -1 --format='SDK %h %cd'
 echo "::endgroup::"
 
 echo "::group::Host rexglue tool (codegen)"
+if [ -x $SDK/out/linux-amd64/Release/rexglue ]; then
+  echo "host rexglue restored from cache"
+else
 cmake -S $SDK --preset linux-amd64 -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 > logs/rex_configure.log 2>&1 || { tail -40 logs/rex_configure.log; exit 1; }
 cmake --build $SDK/out/build/linux-amd64 --config Release --target rexglue -j"$(nproc)" > logs/rex_build.log 2>&1 || { grep -m20 error logs/rex_build.log; exit 1; }
+fi
 echo "::endgroup::"
 
 echo "::group::Android NDK r29"

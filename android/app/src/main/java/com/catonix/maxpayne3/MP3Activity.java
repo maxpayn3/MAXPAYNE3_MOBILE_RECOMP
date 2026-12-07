@@ -48,7 +48,7 @@ public class MP3Activity extends SDLActivity {
             args.add("--app.log_root=" + logDir.getAbsolutePath());
         }
         args.add("--log.level=info");
-        args.add("--log.console=false");
+        args.add("--log.console=true");   // stdout is forwarded to logcat + runtime_stdout.txt
         args.addAll(LauncherActivity.readExtraArgs(files));
         Log.i(TAG, "arguments: " + args);
         return args.toArray(new String[0]);
