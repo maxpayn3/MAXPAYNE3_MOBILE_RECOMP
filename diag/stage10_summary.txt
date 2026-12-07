@@ -1,0 +1,92 @@
+NDK: android-ndk-r29
+configure exit: 0   build exit: 1   errors: 11
+---- configure problems ----
+-- Looking for pthread_create in pthreads - not found
+-- Looking for pthread_create in pthread
+-- Looking for pthread_create in pthread - not found
+-- Check if compiler accepts -pthread
+-- Check if compiler accepts -pthread - yes
+-- Found Threads: TRUE  
+-- Build type: Release
+--
+-- Looking for fwrite_unlocked - not found
+-- Found PkgConfig: /usr/bin/pkg-config (found version "1.8.1") 
+-- Detecting Target CPU Architecture
+-- Detecting Target CPU Architecture - ARM64
+-- Performing Test HAVE_GCC_WALL
+--
+-- Looking for __GLIBC__ - not found
+-- Linker identification: GNUlike
+-- Performing Test HAVE_WL_VERSION_SCRIPT
+-- Performing Test HAVE_WL_VERSION_SCRIPT - Success
+-- Performing Test COMPILER_SUPPORTS_GCC_ATOMICS
+--
+-- Looking for _i64toa - not found
+-- Looking for index
+-- Looking for index - not found
+-- Looking for itoa
+-- Looking for itoa - not found
+-- Looking for log
+-- Looking for log - found
+-- Looking for log10
+-- Looking for log10 - found
+--
+-- Looking for _ltoa - not found
+-- Looking for malloc
+-- Looking for malloc - found
+-- Looking for memcmp
+-- Looking for memcmp - found
+--
+-- Looking for rindex - not found
+-- Looking for round
+-- Looking for round - found
+-- Looking for roundf
+-- Looking for roundf - found
+--
+-- Looking for sqr - not found
+-- Looking for sqrt
+-- Looking for sqrt - found
+-- Looking for sqrtf
+-- Looking for sqrtf - found
+--
+-- Looking for strnstr - not found
+-- Looking for strtod
+-- Looking for strtod - found
+-- Looking for strtok_r
+-- Looking for strtok_r - found
+--
+-- Looking for sysctlbyname - not found
+-- Looking for getauxval
+-- Looking for getauxval - found
+-- Looking for elf_aux_info
+-- Looking for elf_aux_info - not found
+-- Looking for ppoll
+---- built .so ----
+---- failing files ----
+FAILED: src/base/CMakeFiles/rexbase.dir/crash_posix.cpp.o 
+FAILED: src/base/CMakeFiles/rexbase.dir/fiber_posix.cpp.o 
+FAILED: src/base/CMakeFiles/rexbase.dir/memory_posix.cpp.o 
+FAILED: src/base/CMakeFiles/rexbase.dir/threading_posix.cpp.o 
+FAILED: src/filesystem/CMakeFiles/rexfilesystem-objects.dir/host_file_posix.cpp.o 
+---- error types ----
+      2 use of undeclared identifier 'getcontext'
+      2 use of undeclared identifier 'backtrace'
+      1 use of undeclared identifier 'swapcontext'
+      1 use of undeclared identifier 'renameat2'
+      1 use of undeclared identifier 'makecontext'; did you mean 'za_context'?
+      1 unused parameter 'path' [-Werror,-Wunused-parameter]
+      1 unused parameter 'access' [-Werror,-Wunused-parameter]
+      1 no member named 'GetAndroidAPILevel' in namespace 'rex'
+      1 'rex/main_android.h' file not found
+---- errors with location (first 80) ----
+src/base/crash_posix.cpp:360:21: error: use of undeclared identifier 'backtrace'
+src/base/crash_posix.cpp:368:3: error: use of undeclared identifier 'backtrace'
+src/base/fiber_posix.cpp:30:7: error: use of undeclared identifier 'getcontext'
+src/base/fiber_posix.cpp:44:7: error: use of undeclared identifier 'getcontext'
+src/base/fiber_posix.cpp:50:3: error: use of undeclared identifier 'makecontext'; did you mean 'za_context'?
+src/base/fiber_posix.cpp:62:3: error: use of undeclared identifier 'swapcontext'
+src/base/memory_posix.cpp:337:54: error: unused parameter 'access' [-Werror,-Wunused-parameter]
+src/base/memory_posix.cpp:422:84: error: unused parameter 'path' [-Werror,-Wunused-parameter]
+src/base/memory_posix.cpp:93:12: error: no member named 'GetAndroidAPILevel' in namespace 'rex'
+src/base/threading_posix.cpp:74:10: fatal error: 'rex/main_android.h' file not found
+src/filesystem/host_file_posix.cpp:58:7: error: use of undeclared identifier 'renameat2'

@@ -1,0 +1,53 @@
+===== MP3 STAGE 10: ReXGlue runtime -> Android ARM64 (discovery build) =====
+--- 0. disc listings ---
+no disc listings found in /workspaces
+--- 1. Android NDK r29 ---
+NDK: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/android-ndk-r29
+Pkg.Revision = 29.0.14206865
+Pkg.BaseRevision = 29.0.14206865
+--- 2. configuring SDK for Android ---
+configure exit: 0
+-- Looking for pthread_create in pthreads - not found
+-- Looking for pthread_create in pthread
+-- Looking for pthread_create in pthread - not found
+-- Check if compiler accepts -pthread
+-- Check if compiler accepts -pthread - yes
+-- Found Threads: TRUE  
+--
+-- Looking for fwrite_unlocked - not found
+-- Found PkgConfig: /usr/bin/pkg-config (found version "1.8.1") 
+-- Detecting Target CPU Architecture
+-- Detecting Target CPU Architecture - ARM64
+--
+-- Looking for __GLIBC__ - not found
+-- Linker identification: GNUlike
+-- Performing Test HAVE_WL_VERSION_SCRIPT
+-- Performing Test HAVE_WL_VERSION_SCRIPT - Success
+--
+-- Looking for _i64toa - not found
+-- Looking for index
+-- Looking for index - not found
+-- Looking for itoa
+-- Looking for itoa - not found
+-- Looking for log
+-- Looking for log - found
+-- Looking for log10
+--
+-- Looking for _ltoa - not found
+-- Looking for malloc
+-- Looking for malloc - found
+-- Looking for memcmp
+--
+-- Looking for rindex - not found
+-- Looking for round
+-- Looking for round - found
+-- Looking for roundf
+--
+-- Looking for sqr - not found
+-- Looking for sqrt
+-- Looking for sqrt - found
+-- Looking for sqrtf
+--- 3. building (keeps going past errors) ---
+build exit: 1  time: 10 min
+errors: 11
+===== STAGE 10 DONE =====

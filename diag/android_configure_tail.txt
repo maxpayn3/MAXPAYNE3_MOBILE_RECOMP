@@ -1,0 +1,60 @@
+--   SDL_X11_XTEST               (Wanted: ON): OFF
+--   SDL_XINPUT                  (Wanted: OFF): OFF
+-- 
+--  Build Shared Library: ON
+--  Build Static Library: OFF
+-- 
+-- Enabled backends:
+--   Video drivers: android dummy offscreen
+--   Render drivers: 
+--   GPU drivers: vulkan
+--   Audio drivers: aaudio dummy opensles
+--   Joystick drivers: android hidapi virtual
+--   Camera drivers: dummy
+-- 
+-- If something was not detected, although the libraries
+-- were installed, then make sure you have set the
+-- CMAKE_C_FLAGS and CMAKE_PREFIX_PATH CMake variables correctly.
+-- 
+CMake Deprecation Warning at thirdparty/glslang/CMakeLists.txt:39 (cmake_minimum_required):
+  Compatibility with CMake < 3.5 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value or use a ...<max> suffix to tell
+  CMake that the project does not need compatibility with older versions.
+
+
+CMake Warning (dev) at thirdparty/glslang/CMakeLists.txt:233 (find_package):
+  Policy CMP0148 is not set: The FindPythonInterp and FindPythonLibs modules
+  are removed.  Run "cmake --help-policy CMP0148" for policy details.  Use
+  the cmake_policy command to set the policy and suppress this warning.
+
+Call Stack (most recent call first):
+  thirdparty/glslang/CMakeLists.txt:239 (find_host_package)
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+-- Found PythonInterp: /home/codespace/.python/current/bin/python3 (found suitable version "3.14.2", minimum required is "3") 
+-- The ASM compiler identification is Clang with GNU-like command-line
+-- Found assembler: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/android-ndk-r29/toolchains/llvm/prebuilt/linux-x86_64/bin/clang
+-- Performing Test Iconv_IS_BUILT_IN
+-- Performing Test Iconv_IS_BUILT_IN - Success
+-- Found Iconv: built in to C library  
+-- Checking for module 'x11-xcb'
+--   Found x11-xcb, version 1.8.7
+-- Checking for module 'wayland-client'
+--   Found wayland-client, version 1.22.0
+-- ===========================================
+-- ReXGlue Configuration Summary:
+--   Version: 0.13.1 (release)
+--   Platform: linux-arm64
+--   Compiler: Clang 21.0.0
+--   Configurations: 
+--   Output Dir: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64
+--   C++ Standard: C++23
+--   GPU: D3D12=OFF Vulkan=ON
+--   Tracy: OFF
+--   Perf Counters: ON
+-- ===========================================
+-- Configuring done (16.8s)
+-- Generating done (0.1s)
+-- Build files have been written to: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/build/android-arm64
