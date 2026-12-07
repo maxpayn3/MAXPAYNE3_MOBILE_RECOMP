@@ -6,5 +6,5 @@ host rexglue: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-am
 --- 2. configure ---
 configure exit: 0
 --- 3. build (recompiled game code is large - this is the long step) ---
-build exit: 1  time: 23 min  errors: 2
+build exit: 0  time: 16 min  errors: 0
 ===== stage16 DONE =====

@@ -1,12 +1,41 @@
 stage: stage16
-configure exit: 0   build exit: 1   errors: 2
+configure exit: 0   build exit: 0   errors: 0
+-rwxrwxrwx 1 codespace codespace 72951848 Dec  7 16:01 /workspaces/MAXPAYNE3_MOBILE_RECOMP/mp3rex/out/android/libmain.so
+0000000000bfde9c T SDL_main
+---- libmain.so needs ----
+  0x0000000000000001 (NEEDED)          Shared library: [liblog.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libandroid.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libSDL3.so]
+  0x0000000000000001 (NEEDED)          Shared library: [librexxam.so]
+  0x0000000000000001 (NEEDED)          Shared library: [librexxbdm.so]
+  0x0000000000000001 (NEEDED)          Shared library: [librexapp.so]
+  0x0000000000000001 (NEEDED)          Shared library: [librexkernel.so]
+  0x0000000000000001 (NEEDED)          Shared library: [librexppc.so]
+  0x0000000000000001 (NEEDED)          Shared library: [librexbase.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libm.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libc++_shared.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libdl.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libc.so]
 ---- all .so in build ----
+librexapp.so
+librexapu.so
+librexgpu-xenos-null.so
+librexfilesystem.so
+librexui.so
+librexhid.so
+librexgpu.so
+librexxbdm.so
+librexxam.so
+librexapu-sdl3.so
+librexhid-sdl3.so
+librexppc.so
+librexui-sdl3.so
+librexgpu-xenos-vulkan.so
+librexbase.so
+libmain.so
+libSDL3.so
+librexkernel.so
 ---- configure errors ----
 ---- failing targets ----
-FAILED: libmain.so 
 ---- error types ----
-      1 undefined symbol: SDL_SetMainReady
-      1 linker command failed with exit code 1 (use -v to see invocation)
 ---- errors with location ----
-clang++: error: linker command failed with exit code 1 (use -v to see invocation)
-ld.lld: error: undefined symbol: SDL_SetMainReady
