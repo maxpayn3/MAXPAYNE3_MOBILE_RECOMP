@@ -1,0 +1,12 @@
+stage: stage16
+configure exit: 0   build exit: 1   errors: 2
+---- all .so in build ----
+---- configure errors ----
+---- failing targets ----
+FAILED: libmain.so 
+---- error types ----
+      1 undefined symbol: SDL_SetMainReady
+      1 linker command failed with exit code 1 (use -v to see invocation)
+---- errors with location ----
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+ld.lld: error: undefined symbol: SDL_SetMainReady

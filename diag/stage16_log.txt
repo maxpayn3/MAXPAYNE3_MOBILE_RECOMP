@@ -1,4 +1,10 @@
 ===== MP3 stage16: game -> libmain.so (Android ARM64) =====
 NDK: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/android-ndk-r29
-host rexglue: 
-✗ host rexglue tool missing (run stage9.sh)
+host rexglue: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-amd64/Release/rexglue
+--- 1. Android patch on SDK ---
+✓ patch applied
+--- 2. configure ---
+configure exit: 0
+--- 3. build (recompiled game code is large - this is the long step) ---
+build exit: 1  time: 23 min  errors: 2
+===== stage16 DONE =====
