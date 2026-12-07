@@ -1,0 +1,7 @@
+game/
+*.iso
+*.xex
+*.rpf
+out/
+tools/
+logs/
