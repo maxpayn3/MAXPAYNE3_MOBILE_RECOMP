@@ -30,8 +30,8 @@ int main(int argc, char** argv)
             size_t a = s.base + i * 4;
             if (w == 0xF9C1FF68 && !savegpr) savegpr = a;          // std r14,-0x98(r1)
             if (w == 0xE9C1FF68 && !restgpr) restgpr = a;          // ld  r14,-0x98(r1)
-            if (w == 0xD9C1FF70 && !savefpr) savefpr = a;          // stfd f14,-0x90(r1)
-            if (w == 0xC9C1FF70 && !restfpr) restfpr = a;          // lfd  f14,-0x90(r1)
+            if ((w == 0xD9C1FF70 || w == 0xD9CCFF70) && !savefpr) savefpr = a; // stfd f14,-0x90(r1|r12)
+            if ((w == 0xC9C1FF70 || w == 0xC9CCFF70) && !restfpr) restfpr = a; // lfd  f14,-0x90(r1|r12)
             if (w == 0x3960FEE0 && nx == 0x7DCB61CE && !savevmx14) savevmx14 = a; // li r11,-0x120; stvx v14
             if (w == 0x3960FEE0 && nx == 0x7DCB60CE && !restvmx14) restvmx14 = a; // li r11,-0x120; lvx v14
             if (w == 0x3960FC00)                                    // li r11,-0x400 ; v64 helpers

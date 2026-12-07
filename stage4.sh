@@ -53,9 +53,10 @@ cat config/MP3Config.toml
   cat out/helpers.txt
 } > diag/stage4_summary.txt
 
-if grep -q "NOT FOUND" out/helpers.txt; then
+if grep "NOT FOUND" out/helpers.txt | grep -qv "fpr_14"; then
   echo "✗ some helpers missing - skipping recompile (summary pushed for analysis)"
 else
+  grep -q "fpr_14.*NOT FOUND" out/helpers.txt && echo "! FPR helpers not found - game may not use them, recompiling anyway"
   echo "--- 6. FIRST RECOMPILE (this takes a while) ---"
   rm -rf out/ppc && mkdir -p out/ppc
   START=$(date +%s)
