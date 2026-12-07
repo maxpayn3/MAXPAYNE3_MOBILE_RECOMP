@@ -2,8 +2,11 @@
 # MAX PAYNE 3 MOBILE RECOMP - Stage 9: ReXGlue toolchain + recompile game code with ReXGlue codegen
 ROOT=/workspaces/MAXPAYNE3_MOBILE_RECOMP
 cd "$ROOT"; mkdir -p logs diag tools
+: > logs/stage9.log
 exec > >(tee -a logs/stage9.log) 2>&1
-echo "===== MP3 STAGE 9: ReXGlue codegen ====="
+push_log() { cd "$ROOT"; cp logs/stage9.log diag/stage9_log.txt; git add diag; git commit -qm "Stage 9 log" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"; git push -q; }
+trap 'push_log' EXIT
+echo "===== MP3 STAGE 9 (run 2): ReXGlue codegen ====="
 df -h /workspaces | tail -1
 
 echo "--- 1. Clang 20 + build deps ---"
@@ -27,20 +30,27 @@ cmake -S $SDK --preset linux-amd64 -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPI
   || { echo "✗ configure failed"; tail -30 logs/rex_configure.log; cp logs/rex_configure.log diag/; git add diag; git commit -qm "Stage 9: configure log"; git push -q; exit 1; }
 cmake --build $SDK/out/build/linux-amd64 --config Release --target rexglue -j"$(nproc)" > logs/rex_build.log 2>&1 \
   || { echo "✗ build failed"; grep -m20 "error" logs/rex_build.log; tail -40 logs/rex_build.log > diag/rex_build_tail.txt; git add diag; git commit -qm "Stage 9: build log"; git push -q; exit 1; }
-REX=$(find $SDK/out/build/linux-amd64 -type f -name rexglue -perm -u+x | head -1)
-echo "rexglue: $REX"; "$REX" --version
+echo "candidates:"; find $SDK/out -name 'rexglue*' -type f | head
+REX=""
+for c in $(find $SDK/out -type f -name rexglue); do
+  if file "$c" | grep -q ELF; then REX=$(realpath "$c"); break; fi
+done
+[ -n "$REX" ] || { echo "✗ rexglue binary not found"; exit 1; }
+chmod +x "$REX"; file "$REX"
+echo "rexglue: $REX"; "$REX" --version; echo "version exit: $?"
+ldd "$REX" | grep "not found"
 
 echo "--- 4. creating ReXGlue project ---"
 mkdir -p mp3rex/assets
 cp -u game/default.xex mp3rex/assets/default.xex
 printf 'assets/\ngenerated/\nout/\n' > mp3rex/.gitignore
 cd mp3rex
-[ -f mp3_manifest.toml ] || "$ROOT/$REX" init --project-name mp3 --xex-path ./assets/default.xex --project-root .
+[ -f mp3_manifest.toml ] || "$REX" init --project-name mp3 --xex-path ./assets/default.xex --project-root .
 ls -la
 
 echo "--- 5. ReXGlue codegen (recompiling the game code) ---"
 START=$(date +%s)
-"$ROOT/$REX" codegen mp3_manifest.toml --log-file "$ROOT/logs/rex_codegen.log"
+"$REX" codegen mp3_manifest.toml --log-file "$ROOT/logs/rex_codegen.log"
 RC=$?
 END=$(date +%s)
 cd "$ROOT"
@@ -61,6 +71,8 @@ GEN=mp3rex/generated
 } > diag/stage9_summary.txt
 
 echo "--- 6. pushing ---"
+cp logs/stage9.log diag/stage9_log.txt 2>/dev/null
+tail -80 logs/rex_build.log > diag/rex_build_tail.txt 2>/dev/null
 git add diag stage9.sh mp3rex
-git commit -q -m "Stage 9: ReXGlue project + codegen" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && git push -q && echo "✓ pushed diag/stage9_summary.txt"
+git commit -q -m "Stage 9: ReXGlue project + codegen" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"; echo "✓ results committed (pushed on exit)"
 echo "===== STAGE 9 DONE ====="
