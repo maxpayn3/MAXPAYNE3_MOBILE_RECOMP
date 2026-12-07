@@ -1,8 +1,47 @@
 diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
-index fa91527..5e478e5 100644
+index fa91527..e503415 100644
 --- a/XenonRecomp/recompiler.cpp
 +++ b/XenonRecomp/recompiler.cpp
-@@ -1219,6 +1219,175 @@ bool Recompiler::Recompile(
+@@ -252,6 +252,38 @@ void Recompiler::Analyse()
+     }
+ 
+     std::sort(functions.begin(), functions.end(), [](auto& lhs, auto& rhs) { return lhs.base < rhs.base; });
++
++    // MP3 (CATONIX): Rockstar places switch-case code after the bctr, often in a separate
++    // .pdata fragment. Grow the owning function so every case target is inside it.
++    {
++        auto owner = [&](size_t addr) -> Function* {
++            auto it = std::upper_bound(functions.begin(), functions.end(), addr,
++                [](size_t a, const Function& f) { return a < f.base; });
++            if (it == functions.begin()) return nullptr;
++            --it;
++            return &*it;
++        };
++        size_t grown = 0;
++        for (const auto& [tblBase, tbl] : config.switchTables)
++        {
++            Function* fn = owner(tblBase);
++            if (!fn || tblBase >= fn->base + fn->size) continue;
++            size_t end = fn->base + fn->size;
++            for (auto label : tbl.labels)
++            {
++                if (label <= fn->base || label < end) continue;
++                Function* frag = owner(label);
++                size_t e2 = (frag && label < frag->base + frag->size) ? frag->base + frag->size : label + 4;
++                if (e2 > end) end = e2;
++            }
++            if (end != fn->base + fn->size)
++            {
++                fn->size = end - fn->base;
++                grown++;
++            }
++        }
++        fmt::println("MP3: grew {} functions to cover switch cases", grown);
++    }
+ }
+ 
+ bool Recompiler::Recompile(
+@@ -1219,6 +1251,254 @@ bool Recompiler::Recompile(
          println("{});", int32_t(insn.operands[1]));
          break;
  
@@ -173,12 +212,91 @@ index fa91527..5e478e5 100644
 +        println("\tPPC_STORE_U64({}, {}.u64);", ea(), f(insn.operands[0]));
 +        println("\t{}.u32 = {};", r(insn.operands[1]), ea());
 +        break;
++
++    case PPC_INST_DCBST:
++        // no op
++        break;
++
++    case PPC_INST_MULHDU:
++        println("\t{}.u64 = uint64_t((unsigned __int128)({}.u64) * (unsigned __int128)({}.u64) >> 64);", r(insn.operands[0]), r(insn.operands[1]), r(insn.operands[2]));
++        if (strchr(insn.opcode->name, '.'))
++            println("\t{}.compare<int64_t>({}.s64, 0, {});", cr(0), r(insn.operands[0]), xer());
++        break;
++
++    case PPC_INST_MULLHWU:
++        println("\t{}.u64 = uint64_t({}.u32 & 0xFFFF) * uint64_t({}.u32 & 0xFFFF);", r(insn.operands[0]), r(insn.operands[1]), r(insn.operands[2]));
++        if (strchr(insn.opcode->name, '.'))
++            println("\t{}.compare<int32_t>({}.s32, 0, {});", cr(0), r(insn.operands[0]), xer());
++        break;
++
++    case PPC_INST_LVEHX:
++        print("\tsimde_mm_store_si128((simde__m128i*){}.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)(base + ((", v(insn.operands[0]));
++        if (insn.operands[1] != 0)
++            print("{}.u32 + ", r(insn.operands[1]));
++        println("{}.u32) & ~0xF))), simde_mm_load_si128((simde__m128i*)VectorMaskL)));", r(insn.operands[2]));
++        break;
++
++    case PPC_INST_VNOR:
++    case PPC_INST_VNOR128:
++        println("\tsimde_mm_store_si128((simde__m128i*){}.u8, simde_mm_xor_si128(simde_mm_or_si128(simde_mm_load_si128((simde__m128i*){}.u8), simde_mm_load_si128((simde__m128i*){}.u8)), simde_mm_set1_epi32(-1)));", v(insn.operands[0]), v(insn.operands[1]), v(insn.operands[2]));
++        break;
++
++    case PPC_INST_VSPLTISH:
++        println("\tsimde_mm_store_si128((simde__m128i*){}.u16, simde_mm_set1_epi16(short(0x{:X})));", v(insn.operands[0]), insn.operands[1] & 0xFFFF);
++        break;
++
++    case PPC_INST_VSUBSHS:
++        println("\tsimde_mm_store_si128((simde__m128i*){}.s16, simde_mm_subs_epi16(simde_mm_load_si128((simde__m128i*){}.s16), simde_mm_load_si128((simde__m128i*){}.s16)));", v(insn.operands[0]), v(insn.operands[1]), v(insn.operands[2]));
++        break;
++
++    case PPC_INST_VADDSWS:
++        for (size_t i = 0; i < 4; i++)
++        {
++            println("\t{}.s64 = int64_t({}.s32[{}]) + int64_t({}.s32[{}]);", temp(), v(insn.operands[1]), i, v(insn.operands[2]), i);
++            println("\t{}.s32[{}] = {}.s64 > INT_MAX ? INT_MAX : {}.s64 < INT_MIN ? INT_MIN : {}.s64;", v(insn.operands[0]), i, temp(), temp(), temp());
++        }
++        break;
++
++    case PPC_INST_VCMPGTUW:
++        for (size_t i = 0; i < 4; i++)
++            println("\t{}.u32[{}] = {}.u32[{}] > {}.u32[{}] ? 0xFFFFFFFF : 0;", vTemp(), i, v(insn.operands[1]), i, v(insn.operands[2]), i);
++        println("\tsimde_mm_store_si128((simde__m128i*){}.u8, simde_mm_load_si128((simde__m128i*){}.u8));", v(insn.operands[0]), vTemp());
++        if (strchr(insn.opcode->name, '.'))
++            println("\t{}.setFromMask(simde_mm_load_ps({}.f32), 0xF);", cr(6), v(insn.operands[0]));
++        break;
++
++    case PPC_INST_VRFIP:
++    case PPC_INST_VRFIP128:
++        printSetFlushMode(true);
++        println("\tsimde_mm_store_ps({}.f32, simde_mm_round_ps(simde_mm_load_ps({}.f32), SIMDE_MM_FROUND_TO_POS_INF | SIMDE_MM_FROUND_NO_EXC));", v(insn.operands[0]), v(insn.operands[1]));
++        break;
++
++    case PPC_INST_VCFPUXWS128:
++        printSetFlushMode(true);
++        for (size_t i = 0; i < 4; i++)
++        {
++            println("\t{}.f64 = double({}.f32[{}]) * {}.0;", temp(), v(insn.operands[1]), i, 1u << insn.operands[2]);
++            println("\t{}.u32[{}] = ({}.f64 != {}.f64 || {}.f64 <= 0.0) ? 0u : ({}.f64 >= 4294967295.0 ? 0xFFFFFFFFu : uint32_t({}.f64));",
++                v(insn.operands[0]), i, temp(), temp(), temp(), temp(), temp());
++        }
++        break;
++
++    case PPC_INST_VPKUWUS:
++    case PPC_INST_VPKUWUS128:
++        // NOTE: full vector reversal -> low halfwords come from vB (like vpkshus)
++        for (size_t i = 0; i < 4; i++)
++        {
++            println("\t{}.u16[{}] = {}.u32[{}] > 0xFFFF ? 0xFFFF : uint16_t({}.u32[{}]);", vTemp(), i, v(insn.operands[2]), i, v(insn.operands[2]), i);
++            println("\t{}.u16[{}] = {}.u32[{}] > 0xFFFF ? 0xFFFF : uint16_t({}.u32[{}]);", vTemp(), i + 4, v(insn.operands[1]), i, v(insn.operands[1]), i);
++        }
++        println("\tsimde_mm_store_si128((simde__m128i*){}.u8, simde_mm_load_si128((simde__m128i*){}.u8));", v(insn.operands[0]), vTemp());
++        break;
 +    // ---------------- end MP3 additions ----------------
 +
      case PPC_INST_LWZU:
          println("\t{} = {} + {}.u32;", ea(), int32_t(insn.operands[1]), r(insn.operands[2]));
          println("\t{}.u64 = PPC_LOAD_U32({});", r(insn.operands[0]), ea());
-@@ -2088,6 +2257,7 @@ bool Recompiler::Recompile(
+@@ -2088,6 +2368,7 @@ bool Recompiler::Recompile(
          break;
  
      case PPC_INST_VSEL:
