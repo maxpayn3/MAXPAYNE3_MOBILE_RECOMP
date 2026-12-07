@@ -41,6 +41,12 @@ public class MP3Activity extends SDLActivity {
         ArrayList<String> args = new ArrayList<>();
         args.add("--title.game_root=" + LauncherActivity.getGamePath(this));
         args.add("--app.root=" + files.getAbsolutePath());
+        // Logs go to Download/MP3Mobile/logs so they can be opened and shared without a PC
+        // (Android/data is hidden from file managers on Android 13+). Needs all-files access.
+        File logDir = new File(android.os.Environment.getExternalStorageDirectory(), "Download/MP3Mobile/logs");
+        if (logDir.isDirectory() || logDir.mkdirs()) {
+            args.add("--app.log_root=" + logDir.getAbsolutePath());
+        }
         args.add("--log.level=info");
         args.add("--log.console=false");
         args.addAll(LauncherActivity.readExtraArgs(files));
