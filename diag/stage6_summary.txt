@@ -1,0 +1,15 @@
+recomp exit code: 0  time: 9s
+generated files: 391  size: 282M
+unrecognized instructions: 0
+switch errors: 0
+MP3: grew 62 functions to cover switch cases
+---- unrecognized by name (all) ----
+---- unrecognized addresses by section (first 3 hex digits) ----
+---- first 40 switch errors ----
+---- other messages ----
+      1 Unexpected D3D color pack instruction at 82F775B8
+      1 Unexpected D3D color pack instruction at 82F65BF4
+      1 Unexpected D3D color pack instruction at 82C3F0AC
+      1 Unexpected D3D color pack instruction at 82A8006C
+      1 Unexpected D3D color pack instruction at 825F8064
+      1 MP3: grew 62 functions to cover switch cases
