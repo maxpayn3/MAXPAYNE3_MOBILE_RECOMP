@@ -1,12 +1,17 @@
-stage: stage12   NDK: android-ndk-r29
-configure exit: 0   build exit: 1   errors: 2
+stage: stage13   NDK: android-ndk-r29
+configure exit: 0   build exit: 1   errors: 3
 ---- configure errors ----
 ---- built .so / executables ----
 ---- failing targets ----
-FAILED: src/base/CMakeFiles/rexbase.dir/threading_posix.cpp.o 
+FAILED: /workspaces/MAXPAYNE3_MOBILE_RECOMP/tools/rexglue-sdk/out/linux-arm64/librexbase.so 
 ---- error types ----
-      2 no member named 'CopyTruncating' in namespace 'rex'; did you mean 'string::CopyTruncating'?
+      1 unable to find library -lrt
+      1 unable to find library -lpthread
+      1 linker command failed with exit code 1 (use -v to see invocation)
 ---- errors with location ----
-src/base/threading_posix.cpp:1144:9: error: no member named 'CopyTruncating' in namespace 'rex'; did you mean 'string::CopyTruncating'?
-src/base/threading_posix.cpp:1179:5: error: no member named 'CopyTruncating' in namespace 'rex'; did you mean 'string::CopyTruncating'?
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+ld.lld: error: unable to find library -lpthread
+ld.lld: error: unable to find library -lrt
 ---- linker errors ----
+      1 ld.lld: error: unable to find library -lrt
+      1 ld.lld: error: unable to find library -lpthread
