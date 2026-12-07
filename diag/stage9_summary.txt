@@ -1,0 +1,6 @@
+codegen exit: 126  time: 0s
+SDK commit 0834472 (Sat Dec 5 16:42:45 2026 -0500)
+generated: none
+---- warnings/errors by type ----
+---- jump table / function stats ----
+---- last 60 log lines ----
