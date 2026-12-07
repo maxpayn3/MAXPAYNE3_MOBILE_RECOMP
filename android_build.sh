@@ -3,11 +3,11 @@
 # Resets the SDK, applies patches/rexglue-android.patch, builds (keeps going past errors),
 # writes diag/android_summary.txt and pushes it.  usage: bash android_build.sh <stage-name>
 STAGE=${1:-android}
-ROOT=/workspaces/MAXPAYNE3_MOBILE_RECOMP
+ROOT=${MP3_ROOT:-/workspaces/MAXPAYNE3_MOBILE_RECOMP}
 cd "$ROOT"; mkdir -p logs diag
 : > logs/$STAGE.log
 exec > >(tee -a logs/$STAGE.log) 2>&1
-push_log() { cd "$ROOT"; cp logs/$STAGE.log diag/${STAGE}_log.txt; git add -f diag; git commit -qm "$STAGE results" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"; git pull -q --rebase origin main; git push -q && echo "✓ pushed results"; }
+push_log() { [ -n "$GITHUB_ACTIONS" ] && return; cd "$ROOT"; cp logs/$STAGE.log diag/${STAGE}_log.txt; git add -f diag; git commit -qm "$STAGE results" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"; git pull -q --rebase origin main; git push -q && echo "✓ pushed results"; }
 trap 'push_log' EXIT
 SDK=$ROOT/tools/rexglue-sdk
 BUILD=$SDK/out/build/android-arm64

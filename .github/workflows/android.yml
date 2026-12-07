@@ -1,0 +1,64 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Use the big /mnt disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          sudo mkdir -p /mnt/mp3 && sudo chown -R $USER /mnt/mp3
+          df -h / /mnt
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Game executable (private repo)
+        uses: actions/checkout@v4
+        with:
+          repository: maxpayn3/MP3_GAMEFILES
+          token: ${{ secrets.GAMEFILES_TOKEN }}
+          path: gamefiles
+
+      - name: Prepare
+        run: |
+          mkdir -p game mp3rex/assets /mnt/mp3/tools /mnt/mp3/out
+          cp gamefiles/default.xex game/default.xex
+          cp gamefiles/default.xex mp3rex/assets/default.xex
+          rm -rf gamefiles
+          ln -sfn /mnt/mp3/tools tools
+          mkdir -p mp3rex && ln -sfn /mnt/mp3/out mp3rex/out
+          sha1sum game/default.xex
+
+      - name: Cache NDK + SDK clone
+        uses: actions/cache@v4
+        with:
+          path: |
+            /mnt/mp3/tools/android-ndk-r29
+            /mnt/mp3/tools/gradle-8.12
+          key: tools-ndk-r29-gradle-8.12
+
+      - name: Build
+        run: bash ci/build_all.sh
+
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MaxPayne3Mobile-debug
+          path: out/MaxPayne3Mobile-debug.apk
+          retention-days: 14
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            logs/
+            diag/*summary*.txt
+          retention-days: 14
