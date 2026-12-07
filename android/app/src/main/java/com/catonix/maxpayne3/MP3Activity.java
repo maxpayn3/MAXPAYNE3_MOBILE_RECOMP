@@ -1,0 +1,50 @@
+package com.catonix.maxpayne3;
+
+import android.os.Bundle;
+import android.system.Os;
+import android.util.Log;
+
+import org.libsdl.app.SDLActivity;
+
+import java.io.File;
+import java.util.ArrayList;
+
+/** The game: SDL loads libmain.so (Max Payne 3 + ReXGlue runtime) and calls SDL_main. */
+public class MP3Activity extends SDLActivity {
+    static final String TAG = "MP3Mobile";
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        // The runtime keeps config, logs, saves and shader caches under HOME / XDG folders.
+        File files = getExternalFilesDir(null);
+        try {
+            String root = files.getAbsolutePath();
+            Os.setenv("HOME", root, true);
+            Os.setenv("XDG_DATA_HOME", root + "/data", true);
+            Os.setenv("XDG_CONFIG_HOME", root + "/config", true);
+            Os.setenv("XDG_CACHE_HOME", root + "/cache", true);
+            Os.setenv("TMPDIR", getCacheDir().getAbsolutePath(), true);
+        } catch (Exception e) {
+            Log.e(TAG, "setenv failed", e);
+        }
+        super.onCreate(savedInstanceState);
+    }
+
+    @Override
+    protected String[] getLibraries() {
+        return new String[] { "c++_shared", "SDL3", "main" };
+    }
+
+    @Override
+    protected String[] getArguments() {
+        File files = getExternalFilesDir(null);
+        ArrayList<String> args = new ArrayList<>();
+        args.add("--title.game_root=" + LauncherActivity.getGamePath(this));
+        args.add("--app.root=" + files.getAbsolutePath());
+        args.add("--log.level=info");
+        args.add("--log.console=false");
+        args.addAll(LauncherActivity.readExtraArgs(files));
+        Log.i(TAG, "arguments: " + args);
+        return args.toArray(new String[0]);
+    }
+}

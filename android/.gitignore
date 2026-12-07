@@ -1,0 +1,6 @@
+app/libs/
+app/sdljava/
+app/build/
+build/
+.gradle/
+local.properties
