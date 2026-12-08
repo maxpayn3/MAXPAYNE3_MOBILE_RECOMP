@@ -89,6 +89,9 @@ public class MP3Activity extends SDLActivity {
             args.add("--app.log_root=" + logDir.getAbsolutePath());
         }
         args.add("--log.level=info");
+        // Max Payne 3 binds some textures with an "invalid" fetch constant type during cutscenes;
+        // the Xbox GPU tolerates it, so let the translator do the same instead of dropping draws.
+        args.add("--gpu.xenos.allow_invalid_fetch_constants=true");
         args.add("--log.console=true");   // stdout is forwarded to logcat + runtime_stdout.txt
         args.addAll(LauncherActivity.readExtraArgs(files));
         Log.i(TAG, "arguments: " + args);
