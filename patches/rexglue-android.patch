@@ -72,10 +72,10 @@ index 3ebd7b9..7885ad5 100644
        OR target_type STREQUAL "SHARED_LIBRARY"
 diff --git a/include/rex/main_android.h b/include/rex/main_android.h
 new file mode 100644
-index 0000000..066fcfd
+index 0000000..c784535
 --- /dev/null
 +++ b/include/rex/main_android.h
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,20 @@
 +#pragma once
 +// Android helpers for the ReXGlue runtime (MP3 Android port, CATONIX).
 +#include <cstdint>
@@ -83,7 +83,18 @@ index 0000000..066fcfd
 +
 +namespace rex {
 +/** Returns the device API level (android_get_device_api_level). */
-+uint32_t GetAndroidAPILevel();
++REX_API uint32_t GetAndroidAPILevel();
++
++/**
++ * Current ANativeWindow reported by the Java side (survives Android surface recreation when the
++ * app goes to the background and back). SetAndroidWindow takes its own reference.
++ */
++REX_API void SetAndroidWindow(void* native_window);
++/** True once SetAndroidWindow has been called at least once. */
++REX_API bool HasAndroidWindowOverride();
++/** Returns the current window with an extra reference (release with ReleaseAndroidWindow), or null. */
++REX_API void* AcquireAndroidWindow();
++REX_API void ReleaseAndroidWindow(void* native_window);
 +}  // namespace rex
 diff --git a/include/rex/platform/native_window.h b/include/rex/platform/native_window.h
 index c30344a..843e581 100644
@@ -319,18 +330,53 @@ index 56268eb..a3438a1 100644
 +#endif  // REX_PLATFORM_ANDROID / LINUX / MAC
 diff --git a/src/base/main_android.cpp b/src/base/main_android.cpp
 new file mode 100644
-index 0000000..e2415a7
+index 0000000..55aa02f
 --- /dev/null
 +++ b/src/base/main_android.cpp
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,45 @@
 +#include <rex/main_android.h>
 +
 +#include <android/api-level.h>
++#include <android/native_window.h>
++
++#include <atomic>
++#include <mutex>
 +
 +namespace rex {
 +uint32_t GetAndroidAPILevel() {
 +  static const uint32_t level = static_cast<uint32_t>(android_get_device_api_level());
 +  return level;
++}
++
++namespace {
++std::mutex g_window_mutex;
++ANativeWindow* g_window = nullptr;
++std::atomic<bool> g_window_override{false};
++}  // namespace
++
++void SetAndroidWindow(void* native_window) {
++  auto* w = static_cast<ANativeWindow*>(native_window);
++  if (w) ANativeWindow_acquire(w);
++  ANativeWindow* old;
++  {
++    std::lock_guard<std::mutex> lock(g_window_mutex);
++    old = g_window;
++    g_window = w;
++    g_window_override.store(true);
++  }
++  if (old) ANativeWindow_release(old);
++}
++
++bool HasAndroidWindowOverride() { return g_window_override.load(); }
++
++void* AcquireAndroidWindow() {
++  std::lock_guard<std::mutex> lock(g_window_mutex);
++  if (g_window) ANativeWindow_acquire(g_window);
++  return g_window;
++}
++
++void ReleaseAndroidWindow(void* native_window) {
++  if (native_window) ANativeWindow_release(static_cast<ANativeWindow*>(native_window));
 +}
 +}  // namespace rex
 diff --git a/src/base/memory_posix.cpp b/src/base/memory_posix.cpp
@@ -520,10 +566,21 @@ index 00cbec2..b313a27 100644
  
    virtual ~Surface() = default;
 diff --git a/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp b/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
-index eab5887..9b2393f 100644
+index eab5887..55a2e57 100644
 --- a/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
 +++ b/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
-@@ -157,6 +157,11 @@ gpu::Surface::TypeFlags VulkanPresenter::GetSurfaceTypesSupportedByInstance(
+@@ -25,6 +25,10 @@
+ #include <rex/bit.h>
+ #include <rex/platform.h>
+ #include "gpu/xenos/host/vulkan/vulkan_presenter.h"
++
++#if REX_PLATFORM_ANDROID
++#include <rex/main_android.h>
++#endif
+ #include "gpu/xenos/host/vulkan/vulkan_objects.h"
+ 
+ #if REX_PLATFORM_GNU_LINUX
+@@ -157,6 +161,11 @@ gpu::Surface::TypeFlags VulkanPresenter::GetSurfaceTypesSupportedByInstance(
      type_flags |= gpu::Surface::kTypeFlagWin32HWND;
    }
  #endif
@@ -535,7 +592,7 @@ index eab5887..9b2393f 100644
  #if REX_PLATFORM_MAC
    if (instance_extensions.ext_EXT_metal_surface) {
      type_flags |= gpu::Surface::kTypeFlagCAMetalLayer;
-@@ -285,6 +290,18 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(
+@@ -285,6 +294,30 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(
      }
      VkResult vulkan_surface_create_result = VK_ERROR_UNKNOWN;
      switch (surface_type) {
@@ -546,9 +603,21 @@ index eab5887..9b2393f 100644
 +        surface_create_info.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
 +        surface_create_info.pNext = nullptr;
 +        surface_create_info.flags = 0;
-+        surface_create_info.window = static_cast<ANativeWindow*>(android_surface.GetHWND());
++        // After a background/foreground cycle the window stored in the surface is stale; the Java
++        // side keeps the live one in rex::SetAndroidWindow. No window (in background) = retry later.
++        void* live_window = nullptr;
++        if (rex::HasAndroidWindowOverride()) {
++          live_window = rex::AcquireAndroidWindow();
++          if (!live_window) {
++            REXUI_FAIL(SurfacePaintConnectResult::kFailureSurfaceUnusable,
++                       "VulkanPresenter: No Android window (app in background)");
++          }
++        }
++        surface_create_info.window = static_cast<ANativeWindow*>(
++            live_window ? live_window : android_surface.GetHWND());
 +        vulkan_surface_create_result = ifn.vkCreateAndroidSurfaceKHR(
 +            instance, &surface_create_info, nullptr, &paint_context_.vulkan_surface);
++        rex::ReleaseAndroidWindow(live_window);
 +      } break;
 +#endif
  #if REX_PLATFORM_GNU_LINUX

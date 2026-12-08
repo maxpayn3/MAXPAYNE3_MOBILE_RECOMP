@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.SurfaceHolder;
 import android.view.ViewGroup;
 import android.system.Os;
 import android.util.Log;
@@ -44,6 +45,29 @@ public class MP3Activity extends SDLActivity {
         }
         // Register the on-screen controller once SDL's input system is up.
         new Handler(Looper.getMainLooper()).postDelayed(CatonixPad::attach, 2500);
+        hookSurface();
+    }
+
+    /** Native side keeps the live ANativeWindow so the renderer survives going to background. */
+    static native void nativeCatonixSurface(Object surface);
+
+    private void hookSurface() {
+        try {
+            if (mSurface == null) return;
+            SurfaceHolder holder = mSurface.getHolder();
+            holder.addCallback(new SurfaceHolder.Callback() {
+                @Override public void surfaceCreated(SurfaceHolder h) { sendSurface(h.getSurface()); }
+                @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { sendSurface(h.getSurface()); }
+                @Override public void surfaceDestroyed(SurfaceHolder h) { sendSurface(null); }
+            });
+            if (holder.getSurface() != null && holder.getSurface().isValid()) sendSurface(holder.getSurface());
+        } catch (Throwable t) {
+            Log.e(TAG, "surface hook failed", t);
+        }
+    }
+
+    private static void sendSurface(Object surface) {
+        try { nativeCatonixSurface(surface); } catch (Throwable t) { Log.e(TAG, "nativeCatonixSurface", t); }
     }
 
     private TouchControls touch;

@@ -114,8 +114,13 @@ public class LauncherActivity extends Activity {
         row.addView(playButton);
         root.addView(row);
 
+        Button share = new Button(this);
+        share.setText("ZIP + SHARE LOGS");
+        share.setOnClickListener(v -> shareLogs());
+        root.addView(share);
+
         TextView info = new TextView(this);
-        info.setText("\nLogs: Download/MP3Mobile/logs\nTest settings: Download/MP3Mobile/args.txt (one --setting=value per line)");
+        info.setText("\nAfter playing, tap ZIP + SHARE LOGS and send the zip.\nLogs: Download/MP3Mobile/logs\nTest settings: Download/MP3Mobile/args.txt (one --setting=value per line)");
         info.setTextColor(Color.GRAY);
         info.setTextSize(12);
         root.addView(info);
@@ -217,6 +222,24 @@ public class LauncherActivity extends Activity {
         } catch (Exception e) {
             return "Crash report failed: " + e;
         }
+    }
+
+    /** Zips all logs now and opens Android's share menu (Telegram, WhatsApp, Drive...). */
+    private void shareLogs() {
+        if (!hasStorage()) { status.setText("Allow storage access first."); return; }
+        String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+        File zip = zipLogs(stamp);
+        if (zip == null) { status.setText("Could not create the logs zip."); return; }
+        status.setText("Logs saved: Download/MP3Mobile/" + zip.getName());
+        android.media.MediaScannerConnection.scanFile(this, new String[] {zip.getAbsolutePath()},
+                new String[] {"application/zip"}, (path, uri) -> runOnUiThread(() -> {
+                    if (uri == null) return;
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("application/zip");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    try { startActivity(Intent.createChooser(send, "Send MP3 logs")); } catch (Exception ignored) { }
+                }));
     }
 
     /** Packs every log of the last run into Download/MP3Mobile/MP3Mobile_logs_<time>.zip. */

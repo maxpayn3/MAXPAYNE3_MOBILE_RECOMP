@@ -18,6 +18,10 @@
 #include <unwind.h>
 #include <dlfcn.h>
 #include <initializer_list>
+#include <jni.h>
+#include <android/native_window_jni.h>
+#include <SDL3/SDL.h>
+#include <rex/main_android.h>
 
 extern "C" void SDL_SetMainReady(void);
 int main(int argc, char** argv);
@@ -143,6 +147,33 @@ void InstallCrashHandler() {
   sigaction(SIGSEGV, &sa, &g_old_actions[SIGSEGV]);
 }
 }  // namespace
+
+// Live window from the Java SurfaceHolder: the Vulkan presenter re-creates its surface from it
+// after the app returns from the background (the old ANativeWindow is gone by then).
+extern "C" JNIEXPORT void JNICALL Java_com_catonix_maxpayne3_MP3Activity_nativeCatonixSurface(
+    JNIEnv* env, jclass, jobject surface) {
+  ANativeWindow* w = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+  rex::SetAndroidWindow(w);
+  __android_log_print(ANDROID_LOG_INFO, "MP3Mobile", "surface %s (%p)", w ? "ready" : "gone", (void*)w);
+  if (w) {
+    ANativeWindow_release(w);
+    // Nudge the renderer to reconnect to the new window.
+    int count = 0;
+    SDL_Window** windows = SDL_GetWindows(&count);
+    if (windows && count > 0) {
+      SDL_Event ev;
+      SDL_zero(ev);
+      ev.type = SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
+      ev.window.windowID = SDL_GetWindowID(windows[0]);
+      int pw = 0, ph = 0;
+      SDL_GetWindowSizeInPixels(windows[0], &pw, &ph);
+      ev.window.data1 = pw;
+      ev.window.data2 = ph;
+      SDL_PushEvent(&ev);
+    }
+    SDL_free(windows);
+  }
+}
 
 extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** argv) {
   RedirectStdio();
