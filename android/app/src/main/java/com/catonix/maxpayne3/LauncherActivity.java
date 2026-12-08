@@ -115,8 +115,7 @@ public class LauncherActivity extends Activity {
         root.addView(row);
 
         TextView info = new TextView(this);
-        info.setText("\nLogs: Download/MP3Mobile/logs\nExtra settings: put lines like --gpu.vsync=false in "
-                + getExternalFilesDir(null) + "/args.txt");
+        info.setText("\nLogs: Download/MP3Mobile/logs\nTest settings: Download/MP3Mobile/args.txt (one --setting=value per line)");
         info.setTextColor(Color.GRAY);
         info.setTextSize(12);
         root.addView(info);

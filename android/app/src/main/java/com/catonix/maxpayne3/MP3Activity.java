@@ -97,6 +97,8 @@ public class MP3Activity extends SDLActivity {
         args.add("--gpu.vulkan.async_skip_incomplete_frames=false");
         args.add("--log.console=true");   // stdout is forwarded to logcat + runtime_stdout.txt
         args.addAll(LauncherActivity.readExtraArgs(files));
+        // Easy-to-edit test settings: Download/MP3Mobile/args.txt (one --setting=value per line).
+        args.addAll(LauncherActivity.readExtraArgs(new File(android.os.Environment.getExternalStorageDirectory(), "Download/MP3Mobile")));
         Log.i(TAG, "arguments: " + args);
         return args.toArray(new String[0]);
     }
