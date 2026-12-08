@@ -58,8 +58,13 @@ done
 
 echo "--- 4. gradle assembleDebug ---"
 cd $ROOT/android
-$GRADLE --no-daemon -q assembleDebug > $ROOT/logs/gradle.log 2>&1
-GRC=$?
+for attempt in 1 2 3; do   # Maven Central sometimes answers 429 (rate limit): wait and retry
+  $GRADLE --no-daemon -q assembleDebug > $ROOT/logs/gradle.log 2>&1
+  GRC=$?
+  [ $GRC -eq 0 ] && break
+  grep -q "429" $ROOT/logs/gradle.log || break
+  echo "gradle: rate limited, retry $attempt in 60s"; sleep 60
+done
 cd $ROOT
 APK=$APP/build/outputs/apk/debug/app-debug.apk
 if [ $GRC -eq 0 ] && [ -f $APK ]; then

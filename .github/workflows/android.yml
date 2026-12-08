@@ -43,6 +43,15 @@ jobs:
             /mnt/mp3/tools/android-sdk
           key: tools-ndk-r29-gradle-8.12-sdk35
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-deps-${{ hashFiles('android/**/*.gradle') }}
+          restore-keys: gradle-deps-
+
       - name: Cache host rexglue tool
         uses: actions/cache@v4
         with:
