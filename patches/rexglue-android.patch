@@ -623,6 +623,94 @@ index eab5887..55a2e57 100644
  #if REX_PLATFORM_GNU_LINUX
        case gpu::Surface::kTypeIndexXCBWindow: {
          auto& xcb_window_surface = static_cast<const gpu::NativeSurface&>(new_surface);
+diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator.cpp b/src/gpu/xenos/pipeline/shader/spirv_translator.cpp
+index 8ae852d..8177c21 100644
+--- a/src/gpu/xenos/pipeline/shader/spirv_translator.cpp
++++ b/src/gpu/xenos/pipeline/shader/spirv_translator.cpp
+@@ -267,9 +267,9 @@ void SPIRVShaderTranslator::StartTranslation() {
+       {"vertex_index_reset", offsetof(SystemConstants, vertex_index_reset), type_uint},
+       {"compute_memexport_vertex_count", offsetof(SystemConstants, compute_memexport_vertex_count),
+        type_uint},
++      {"textures_resolution_scaled", offsetof(SystemConstants, textures_resolution_scaled),
++       type_uint},
+       {"user_clip_planes", offsetof(SystemConstants, user_clip_planes), type_float4_array_6},
+-      {"vertex_index_min", offsetof(SystemConstants, vertex_index_min), type_uint},
+-      {"vertex_index_max", offsetof(SystemConstants, vertex_index_max), type_uint},
+       {"ndc_scale", offsetof(SystemConstants, ndc_scale), type_float3},
+       {"point_vertex_diameter_min", offsetof(SystemConstants, point_vertex_diameter_min),
+        type_float},
+@@ -279,8 +279,8 @@ void SPIRVShaderTranslator::StartTranslation() {
+       {"point_constant_diameter", offsetof(SystemConstants, point_constant_diameter), type_float2},
+       {"point_screen_diameter_to_ndc_radius",
+        offsetof(SystemConstants, point_screen_diameter_to_ndc_radius), type_float2},
+-      {"textures_resolution_scaled", offsetof(SystemConstants, textures_resolution_scaled),
+-       type_uint},
++      {"vertex_index_min", offsetof(SystemConstants, vertex_index_min), type_uint},
++      {"vertex_index_max", offsetof(SystemConstants, vertex_index_max), type_uint},
+       {"texture_swizzled_signs", offsetof(SystemConstants, texture_swizzled_signs),
+        type_uint4_array_2},
+       {"texture_swizzles", offsetof(SystemConstants, texture_swizzles), type_uint4_array_4},
+diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator.h b/src/gpu/xenos/pipeline/shader/spirv_translator.h
+index 6a215ec..ac657b3 100644
+--- a/src/gpu/xenos/pipeline/shader/spirv_translator.h
++++ b/src/gpu/xenos/pipeline/shader/spirv_translator.h
+@@ -201,6 +201,8 @@ class SPIRVShaderTranslator : public ShaderTranslator {
+     i32 vertex_base_index;
+     u32 vertex_index_reset;
+     u32 compute_memexport_vertex_count;
++    /** 1 bit per texture fetch constant that references a draw resolution scaled texture. */
++    u32 textures_resolution_scaled;
+     f32 user_clip_planes[6][4];
+ 
+     f32 ndc_scale[3];
+@@ -212,8 +214,13 @@ class SPIRVShaderTranslator : public ShaderTranslator {
+     f32 point_constant_diameter[2];
+     /** Diameter in guest screen coordinates to radius in NDC for the host viewport. */
+     f32 point_screen_diameter_to_ndc_radius[2];
+-    /** 1 bit per texture fetch constant that references a draw resolution scaled texture. */
+-    u32 textures_resolution_scaled;
++
++    // Moved here (MP3 Android port) so every vec4/uvec4 member stays 16 byte aligned (std140)
++    // and members are declared in increasing offset order for strict mobile drivers.
++    u32 vertex_index_min;
++    u32 vertex_index_max;
++    f32 tessellation_factor_range_min;
++    f32 tessellation_factor_range_max;
+ 
+     /**
+      * Post swizzle TextureSign per byte for each needed component of the 32 used texture
+@@ -283,11 +290,6 @@ class SPIRVShaderTranslator : public ShaderTranslator {
+ 
+     f32 edram_blend_constant[4];
+ 
+-    u32 vertex_index_min;
+-    u32 vertex_index_max;
+-    f32 tessellation_factor_range_min;
+-    f32 tessellation_factor_range_max;
+-
+     /**
+      * Integer num_format on fixed-point textures, accessed as uint4[8] (std140). Each dword
+      * packs the scale that turns normalized host samples back into guest integer values,
+@@ -1067,16 +1069,16 @@ class SPIRVShaderTranslator : public ShaderTranslator {
+     kSystemConstantVertexBaseIndex,
+     kSystemConstantVertexIndexReset,
+     kSystemConstantComputeMemExportVertexCount,
++    kSystemConstantTexturesResolutionScaled,
+     kSystemConstantUserClipPlanes,
+-    kSystemConstantVertexIndexMin,
+-    kSystemConstantVertexIndexMax,
+     kSystemConstantNDCScale,
+     kSystemConstantPointVertexDiameterMin,
+     kSystemConstantNDCOffset,
+     kSystemConstantPointVertexDiameterMax,
+     kSystemConstantPointConstantDiameter,
+     kSystemConstantPointScreenDiameterToNDCRadius,
+-    kSystemConstantTexturesResolutionScaled,
++    kSystemConstantVertexIndexMin,
++    kSystemConstantVertexIndexMax,
+     kSystemConstantTextureSwizzledSigns,
+     kSystemConstantTextureSwizzles,
+     kSystemConstantAlphaTestReference,
 diff --git a/src/gpu/xenos/vulkan/command_processor.cpp b/src/gpu/xenos/vulkan/command_processor.cpp
 index b71d83f..8e628d8 100644
 --- a/src/gpu/xenos/vulkan/command_processor.cpp
@@ -672,6 +760,26 @@ index b71d83f..8e628d8 100644
    return true;
  }
  
+diff --git a/src/gpu/xenos/vulkan/pipeline_cache.cpp b/src/gpu/xenos/vulkan/pipeline_cache.cpp
+index 751f808..11c42b1 100644
+--- a/src/gpu/xenos/vulkan/pipeline_cache.cpp
++++ b/src/gpu/xenos/vulkan/pipeline_cache.cpp
+@@ -1612,11 +1612,12 @@ VkShaderModule VulkanPipelineCache::GetGeometryShader(GeometryShaderKey key) {
+           : spv::NoType;
+ 
+   enum PointConstant : u8 {
+-    kPointConstantConstantDiameter,
+-    kPointConstantScreenDiameterToNdcRadius,
++    // Increasing offset order (MP3 Android port: strict mobile drivers).
++    kPointConstantUserClipPlanes,
+     kPointConstantNdcScale,
+     kPointConstantNdcOffset,
+-    kPointConstantUserClipPlanes,
++    kPointConstantConstantDiameter,
++    kPointConstantScreenDiameterToNdcRadius,
+     kPointConstantCount,
+   };
+   spv::Id type_system_constants = spv::NoType;
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.cpp b/src/gpu/xenos/vulkan/render_target_cache.cpp
 index fc283ce..4173ef8 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.cpp
