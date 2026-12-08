@@ -247,18 +247,21 @@ public class LauncherActivity extends Activity {
         File dir = logDir();
         File zip = new File(dir.getParentFile(), "MP3Mobile_logs_" + stamp + ".zip");
         try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(zip))) {
-            File[] files = dir.listFiles();
-            if (files != null) {
-                for (File f : files) {
-                    if (!f.isFile()) continue;
-                    z.putNextEntry(new ZipEntry(f.getName()));
-                    copyKeepOpen(new java.io.FileInputStream(f), z);
-                    z.closeEntry();
-                }
-            }
+            addToZip(z, dir, "");
             return zip;
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    private static void addToZip(ZipOutputStream z, File dir, String prefix) throws java.io.IOException {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isDirectory()) { addToZip(z, f, prefix + f.getName() + "/"); continue; }
+            z.putNextEntry(new ZipEntry(prefix + f.getName()));
+            try (InputStream in = new java.io.FileInputStream(f)) { copyKeepOpen(in, z); }
+            z.closeEntry();
         }
     }
 
