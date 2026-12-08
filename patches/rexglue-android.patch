@@ -334,21 +334,22 @@ index 0000000..e2415a7
 +}
 +}  // namespace rex
 diff --git a/src/base/memory_posix.cpp b/src/base/memory_posix.cpp
-index ab06f5e..310b078 100644
+index ab06f5e..54cbd9b 100644
 --- a/src/base/memory_posix.cpp
 +++ b/src/base/memory_posix.cpp
-@@ -11,6 +11,10 @@
+@@ -11,6 +11,11 @@
   * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
   */
  
 +#include <rex/platform.h>
 +#if defined(__ANDROID__)
 +#include <rex/main_android.h>
++#include <sys/syscall.h>
 +#endif
  #include <array>
  #include <cerrno>
  #include <cstddef>
-@@ -63,7 +67,7 @@ namespace rex {
+@@ -63,7 +68,7 @@ namespace rex {
  namespace memory {
  
  /** Builds a shm_open name from a path, hashing long names on macOS (31 character limit). */
@@ -357,16 +358,28 @@ index ab06f5e..310b078 100644
    std::string name = path.string();
    for (char& c : name) {
      if (c == '/') {
-@@ -334,7 +338,7 @@ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out) {
+@@ -334,8 +339,19 @@ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out) {
  }
  
  FileMappingHandle CreateFileMappingHandle(const std::filesystem::path& path, size_t length,
 -                                          PageAccess access, [[maybe_unused]] bool commit) {
 +                                          [[maybe_unused]] PageAccess access, [[maybe_unused]] bool commit) {
  #if REX_PLATFORM_ANDROID
++  // memfd works for every app on Android 10+ (ASharedMemory uses it internally); /dev/ashmem is
++  // blocked for apps targeting API 29+, and AndroidInitialize() is not called by ReXGlue.
++  {
++    int memfd = static_cast<int>(syscall(__NR_memfd_create, path.c_str(), 1u /* MFD_CLOEXEC */));
++    if (memfd >= 0) {
++      if (ftruncate(memfd, static_cast<off_t>(length)) == 0) {
++        return memfd;
++      }
++      close(memfd);
++    }
++  }
    if (android_ASharedMemory_create_) {
      int sharedmem_fd = android_ASharedMemory_create_(path.c_str(), length);
-@@ -419,7 +423,7 @@ void RemoveStaleFileMappings([[maybe_unused]] std::string_view prefix) {
+     return sharedmem_fd >= 0 ? sharedmem_fd : kFileMappingHandleInvalid;
+@@ -419,7 +435,7 @@ void RemoveStaleFileMappings([[maybe_unused]] std::string_view prefix) {
  #endif
  }
  
