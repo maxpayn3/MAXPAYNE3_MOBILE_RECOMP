@@ -25,7 +25,7 @@ public class TouchControls extends View {
     private static final int T_BUTTON = 0, T_TRIGGER = 1;
 
     private static final class Ctl {
-        final String label; final int type; final int code;
+        final String label; final int type; final int code; String sub = "";
         float x, y, r; boolean down;
         final float fx, fy, fr;   // position as fraction of view size, radius as fraction of height
         Ctl(String label, int type, int code, float fx, float fy, float fr) {
@@ -50,12 +50,13 @@ public class TouchControls extends View {
         ctls.add(new Ctl("X", T_BUTTON, CatonixPad.X, 0.805f, 0.64f, 0.075f));
         ctls.add(new Ctl("Y", T_BUTTON, CatonixPad.Y, 0.880f, 0.48f, 0.075f));
         // triggers + shoulders
-        ctls.add(new Ctl("RT", T_TRIGGER, CatonixPad.AXIS_RT, 0.935f, 0.22f, 0.085f));
-        ctls.add(new Ctl("LT", T_TRIGGER, CatonixPad.AXIS_LT, 0.065f, 0.22f, 0.085f));
-        ctls.add(new Ctl("RB", T_BUTTON, CatonixPad.RB, 0.810f, 0.17f, 0.065f));
-        ctls.add(new Ctl("LB", T_BUTTON, CatonixPad.LB, 0.190f, 0.17f, 0.065f));
-        ctls.add(new Ctl("R3", T_BUTTON, CatonixPad.R3, 0.720f, 0.86f, 0.055f));
-        ctls.add(new Ctl("L3", T_BUTTON, CatonixPad.L3, 0.300f, 0.86f, 0.055f));
+        ctls.add(sub(new Ctl("RT", T_TRIGGER, CatonixPad.AXIS_RT, 0.935f, 0.22f, 0.085f), "FIRE"));
+        ctls.add(sub(new Ctl("LT", T_TRIGGER, CatonixPad.AXIS_LT, 0.065f, 0.22f, 0.085f), "AIM"));
+        ctls.add(sub(new Ctl("RB", T_BUTTON, CatonixPad.RB, 0.810f, 0.17f, 0.065f), "DODGE"));
+        ctls.add(sub(new Ctl("LB", T_BUTTON, CatonixPad.LB, 0.190f, 0.17f, 0.065f), "WEAPONS"));
+        // R3 (click right stick) = Bullet Time; the game shows it as an "R" icon
+        ctls.add(sub(new Ctl("R3", T_BUTTON, CatonixPad.R3, 0.705f, 0.80f, 0.070f), "BULLET TIME"));
+        ctls.add(sub(new Ctl("L3", T_BUTTON, CatonixPad.L3, 0.300f, 0.86f, 0.055f), "CROUCH"));
         // d-pad (weapons / painkillers)
         ctls.add(new Ctl("▲", T_BUTTON, CatonixPad.UP, 0.060f, 0.47f, 0.050f));
         ctls.add(new Ctl("▼", T_BUTTON, CatonixPad.DOWN, 0.060f, 0.67f, 0.050f));
@@ -75,6 +76,8 @@ public class TouchControls extends View {
         knob.setColor(Color.argb(140, 200, 40, 40));
         setHapticFeedbackEnabled(true);
     }
+
+    private static Ctl sub(Ctl c, String text) { c.sub = text; return c; }
 
     /** Hidden while a real controller is in use; shown again on the next screen touch. */
     public void setHiddenForController(boolean h) {
@@ -100,6 +103,11 @@ public class TouchControls extends View {
             text.setTextSize(old * ts);
             canvas.drawText(c.label, c.x, c.y - (text.descent() + text.ascent()) / 2, text);
             text.setTextSize(old);
+            if (!c.sub.isEmpty()) {
+                text.setTextSize(old * 0.42f);
+                canvas.drawText(c.sub, c.x, c.y + c.r + text.getTextSize() * 1.1f, text);
+                text.setTextSize(old);
+            }
         }
         if (stickPointer >= 0) {
             fill.setColor(Color.argb(60, 0, 0, 0));
@@ -126,6 +134,7 @@ public class TouchControls extends View {
         c.down = down;
         if (c.type == T_TRIGGER) CatonixPad.axis(c.code, down ? 1f : -1f);
         else CatonixPad.button(c.code, down);
+        InputLog.write(c.label + (down ? " down" : " up") + (CatonixPad.isAttached() ? "" : " (pad not attached!)"));
         if (down) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
     }
 
