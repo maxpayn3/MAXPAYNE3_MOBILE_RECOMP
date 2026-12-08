@@ -51,6 +51,21 @@ public class LauncherActivity extends Activity {
     }
 
     /** Optional extra settings, one per line, from <app files>/args.txt (e.g. --gpu.vsync=false). */
+    /** "env:NAME=VALUE" lines from <dir>/args.txt, returned as "NAME=VALUE". */
+    static List<String> readEnvLines(File dir) {
+        List<String> out = new ArrayList<>();
+        File f = new File(dir, "args.txt");
+        if (!f.exists()) return out;
+        try (BufferedReader r = new BufferedReader(new FileReader(f))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                line = line.trim();
+                if (line.startsWith("env:")) out.add(line.substring(4));
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
     static List<String> readExtraArgs(File files) {
         List<String> out = new ArrayList<>();
         File f = new File(files, "args.txt");

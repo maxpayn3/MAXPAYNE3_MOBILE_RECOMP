@@ -33,6 +33,11 @@ public class MP3Activity extends SDLActivity {
             Os.setenv("XDG_CONFIG_HOME", root + "/config", true);
             Os.setenv("XDG_CACHE_HOME", root + "/cache", true);
             Os.setenv("TMPDIR", getCacheDir().getAbsolutePath(), true);
+            // Test switches from args.txt: lines like "env:NAME=VALUE".
+            for (String line : LauncherActivity.readEnvLines(new File(android.os.Environment.getExternalStorageDirectory(), "Download/MP3Mobile"))) {
+                int eq = line.indexOf('=');
+                if (eq > 0) { Os.setenv(line.substring(0, eq), line.substring(eq + 1), true); Log.i(TAG, "env " + line); }
+            }
         } catch (Exception e) {
             Log.e(TAG, "setenv failed", e);
         }
