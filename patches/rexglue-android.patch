@@ -779,10 +779,62 @@ index b71d83f..8e628d8 100644
  }
  
 diff --git a/src/gpu/xenos/vulkan/pipeline_cache.cpp b/src/gpu/xenos/vulkan/pipeline_cache.cpp
-index 751f808..11c42b1 100644
+index 751f808..18558c0 100644
 --- a/src/gpu/xenos/vulkan/pipeline_cache.cpp
 +++ b/src/gpu/xenos/vulkan/pipeline_cache.cpp
-@@ -1612,11 +1612,12 @@ VkShaderModule VulkanPipelineCache::GetGeometryShader(GeometryShaderKey key) {
+@@ -1,3 +1,4 @@
++#include <cstdlib>
+ /**
+  ******************************************************************************
+  * Xenia : Xbox 360 Emulator Research Project                                 *
+@@ -67,6 +68,25 @@ void main() {
+ }
+ )";
+ 
++// MP3 Android debug probe: solid magenta output for every guest pixel shader.
++constexpr std::string_view kDebugMagentaPixelShaderSource = R"(#version 460
++layout(location = 0) out vec4 oC0;
++layout(location = 1) out vec4 oC1;
++layout(location = 2) out vec4 oC2;
++layout(location = 3) out vec4 oC3;
++void main() {
++  oC0 = vec4(1.0, 0.0, 1.0, 1.0);
++  oC1 = oC0;
++  oC2 = oC0;
++  oC3 = oC0;
++}
++)";
++
++bool DebugProbe(const char* name) {
++  const char* v = std::getenv(name);
++  return v && v[0] == '1';
++}
++
+ }  // namespace
+ 
+ VulkanPipelineCache::VulkanPipelineCache(VulkanCommandProcessor& command_processor,
+@@ -154,6 +174,20 @@ bool VulkanPipelineCache::Initialize() {
+     REXGPU_WARN("VulkanPipelineCache: Failed to compile placeholder pixel shader: {}",
+                 placeholder_pixel_shader_compile_error);
+   }
++  if (DebugProbe("REX_DBG_MAGENTA")) {
++    std::vector<u32> magenta_spirv;
++    std::string magenta_error;
++    if (command_processor_.CompileGLSLToSPIRV(VK_SHADER_STAGE_FRAGMENT_BIT,
++                                              kDebugMagentaPixelShaderSource, magenta_spirv,
++                                              magenta_error)) {
++      debug_magenta_pixel_shader_ = gpu::vulkan::objects::CreateShaderModule(
++          vulkan_device, magenta_spirv.data(), magenta_spirv.size() * sizeof(u32));
++    }
++    REXGPU_INFO("DIAG probe magenta pixel shader: {}",
++                debug_magenta_pixel_shader_ != VK_NULL_HANDLE ? "on" : magenta_error);
++  }
++  if (DebugProbe("REX_DBG_DEPTH_ALWAYS")) REXGPU_INFO("DIAG probe depth test forced ALWAYS");
++  if (DebugProbe("REX_DBG_NO_BLEND")) REXGPU_INFO("DIAG probe blending off");
+   if (placeholder_pixel_shader_ == VK_NULL_HANDLE) {
+     REXGPU_WARN(
+         "VulkanPipelineCache: Failed to create placeholder pixel shader. "
+@@ -1612,11 +1646,12 @@ VkShaderModule VulkanPipelineCache::GetGeometryShader(GeometryShaderKey key) {
            : spv::NoType;
  
    enum PointConstant : u8 {
@@ -798,6 +850,50 @@ index 751f808..11c42b1 100644
      kPointConstantCount,
    };
    spv::Id type_system_constants = spv::NoType;
+@@ -2747,6 +2782,9 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+     }
+     shader_stage_fragment.module = creation_arguments.pixel_shader->GetShaderModule();
+     REX_ASSERT(shader_stage_fragment.module != VK_NULL_HANDLE);
++    if (debug_magenta_pixel_shader_ != VK_NULL_HANDLE) {
++      shader_stage_fragment.module = debug_magenta_pixel_shader_;
++    }
+   } else {
+     if (edram_fragment_shader_interlock) {
+       shader_stage_fragment.module = depth_only_fragment_shader_;
+@@ -2908,6 +2946,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+       depth_stencil_state.depthCompareOp = static_cast<VkCompareOp>(
+           static_cast<u32>(VK_COMPARE_OP_NEVER) + static_cast<u32>(description.depth_compare_op));
+     }
++    static const bool probe_depth_always = DebugProbe("REX_DBG_DEPTH_ALWAYS");
++    if (probe_depth_always) {
++      depth_stencil_state.depthCompareOp = VK_COMPARE_OP_ALWAYS;
++    }
+     if (description.stencil_test_enable) {
+       depth_stencil_state.stencilTestEnable = VK_TRUE;
+       depth_stencil_state.front.failOp =
+@@ -2997,6 +3039,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+           color_blend_attachment.alphaBlendOp =
+               kBlendOpMap[static_cast<u32>(color_rt.alpha_blend_op)];
+         }
++        static const bool probe_no_blend = DebugProbe("REX_DBG_NO_BLEND");
++        if (probe_no_blend) {
++          color_blend_attachment.blendEnable = VK_FALSE;
++        }
+         color_blend_attachment.colorWriteMask =
+             static_cast<VkColorComponentFlags>(color_rt.color_write_mask);
+       }
+diff --git a/src/gpu/xenos/vulkan/pipeline_cache.h b/src/gpu/xenos/vulkan/pipeline_cache.h
+index c052436..9520b53 100644
+--- a/src/gpu/xenos/vulkan/pipeline_cache.h
++++ b/src/gpu/xenos/vulkan/pipeline_cache.h
+@@ -403,6 +403,7 @@ class VulkanPipelineCache {
+ 
+   VkShaderModule depth_only_fragment_shader_ = VK_NULL_HANDLE;
+   VkShaderModule placeholder_pixel_shader_ = VK_NULL_HANDLE;
++  VkShaderModule debug_magenta_pixel_shader_ = VK_NULL_HANDLE;
+   VkShaderModule depth_float24_truncate_fragment_shader_ = VK_NULL_HANDLE;
+   VkShaderModule depth_float24_round_fragment_shader_ = VK_NULL_HANDLE;
+ 
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.cpp b/src/gpu/xenos/vulkan/render_target_cache.cpp
 index fc283ce..4173ef8 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.cpp
