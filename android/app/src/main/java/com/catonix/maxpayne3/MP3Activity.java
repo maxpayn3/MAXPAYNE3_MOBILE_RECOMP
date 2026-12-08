@@ -1,9 +1,17 @@
 package com.catonix.maxpayne3;
 
+import android.content.pm.ActivityInfo;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.ViewGroup;
 import android.system.Os;
 import android.util.Log;
 
+import org.libsdl.app.CatonixPad;
 import org.libsdl.app.SDLActivity;
 
 import java.io.File;
@@ -28,6 +36,39 @@ public class MP3Activity extends SDLActivity {
             Log.e(TAG, "setenv failed", e);
         }
         super.onCreate(savedInstanceState);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        if (mLayout != null) {
+            touch = new TouchControls(this);
+            mLayout.addView(touch, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        // Register the on-screen controller once SDL's input system is up.
+        new Handler(Looper.getMainLooper()).postDelayed(CatonixPad::attach, 2500);
+    }
+
+    private TouchControls touch;
+
+    /** Always landscape: Max Payne 3 menus and gameplay are 16:9. */
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
+    private static boolean fromController(int source) {
+        return (source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (touch != null && fromController(event.getSource())) touch.setHiddenForController(true);
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (touch != null && fromController(event.getSource())) touch.setHiddenForController(true);
+        return super.dispatchGenericMotionEvent(event);
     }
 
     @Override
