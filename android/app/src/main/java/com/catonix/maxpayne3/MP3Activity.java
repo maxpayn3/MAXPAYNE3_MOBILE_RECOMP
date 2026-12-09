@@ -28,6 +28,14 @@ public class MP3Activity extends SDLActivity {
         File files = getExternalFilesDir(null);
         try {
             String root = files.getAbsolutePath();
+            // Custom GPU driver imported from the launcher (loaded through libadrenotools).
+            String drv = LauncherActivity.installedDriver(this);
+            if (drv != null) {
+                Os.setenv("REX_VK_DRIVER_DIR", LauncherActivity.driverDir(this).getAbsolutePath() + "/", true);
+                Os.setenv("REX_VK_DRIVER", drv, true);
+                Os.setenv("REX_VK_HOOK_DIR", getApplicationInfo().nativeLibraryDir + "/", true);
+                Log.i(TAG, "custom GPU driver " + drv);
+            }
             Os.setenv("HOME", root, true);
             Os.setenv("XDG_DATA_HOME", root + "/data", true);
             Os.setenv("XDG_CONFIG_HOME", root + "/config", true);

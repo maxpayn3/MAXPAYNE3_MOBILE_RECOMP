@@ -134,6 +134,20 @@ public class LauncherActivity extends Activity {
         share.setOnClickListener(v -> shareLogs());
         root.addView(share);
 
+        Button driver = new Button(this);
+        driver.setText(driverLabel());
+        driver.setOnClickListener(v -> { status.setText(importDriver()); driver.setText(driverLabel()); });
+        root.addView(driver);
+        Button sysDriver = new Button(this);
+        sysDriver.setText("USE PHONE'S OWN GPU DRIVER");
+        sysDriver.setOnClickListener(v -> {
+            File[] old = driverDir(this).listFiles();
+            if (old != null) for (File f : old) f.delete();
+            status.setText("Custom GPU driver removed. The phone's own driver will be used.");
+            driver.setText(driverLabel());
+        });
+        root.addView(sysDriver);
+
         TextView info = new TextView(this);
         info.setText("\nAfter playing, tap ZIP + SHARE LOGS and send the zip.\nLogs: Download/MP3Mobile/logs\nTest settings: Download/MP3Mobile/args.txt (one --setting=value per line)");
         info.setTextColor(Color.GRAY);
@@ -236,6 +250,66 @@ public class LauncherActivity extends Activity {
             return "Last run: " + what + "\nSend this file: Download/MP3Mobile/" + (zip != null ? zip.getName() : "logs");
         } catch (Exception e) {
             return "Crash report failed: " + e;
+        }
+    }
+
+    // ---- Custom GPU driver (Mesa Turnip) -------------------------------------------------
+    static File driverDir(Context c) {
+        File d = new File(c.getFilesDir(), "driver");
+        d.mkdirs();
+        return d;
+    }
+
+    /** Name of the installed custom driver .so, or null. */
+    static String installedDriver(Context c) {
+        File[] fs = driverDir(c).listFiles();
+        if (fs == null) return null;
+        for (File f : fs) if (f.getName().endsWith(".so")) return f.getName();
+        return null;
+    }
+
+    private String driverLabel() {
+        String d = installedDriver(this);
+        return d == null ? "IMPORT GPU DRIVER (Download/MP3Mobile/driver)" : "GPU DRIVER: " + d + " (tap to re-import)";
+    }
+
+    /** Copies a Turnip driver (.zip or .so) from Download/MP3Mobile/driver into app storage. */
+    private String importDriver() {
+        if (!hasStorage()) return "Allow storage access first.";
+        File src = new File(Environment.getExternalStorageDirectory(), "Download/MP3Mobile/driver");
+        File[] fs = src.listFiles();
+        if (fs == null || fs.length == 0) return "Put a Turnip driver .zip (or its .so) in Download/MP3Mobile/driver first.";
+        File dst = driverDir(this);
+        File[] old = dst.listFiles();
+        if (old != null) for (File f : old) f.delete();
+        try {
+            for (File f : fs) {
+                if (f.getName().endsWith(".so")) {
+                    copyFile(f, new File(dst, f.getName()));
+                    return "Driver installed: " + f.getName();
+                }
+            }
+            for (File f : fs) {
+                if (!f.getName().endsWith(".zip")) continue;
+                try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.FileInputStream(f))) {
+                    java.util.zip.ZipEntry e;
+                    while ((e = z.getNextEntry()) != null) {
+                        String n = new File(e.getName()).getName();
+                        if (e.isDirectory() || !n.endsWith(".so")) continue;
+                        try (OutputStream out = new FileOutputStream(new File(dst, n))) { copyKeepOpen(z, out); }
+                        return "Driver installed: " + n + " (from " + f.getName() + ")";
+                    }
+                }
+            }
+        } catch (Exception e) {
+            return "Driver import failed: " + e;
+        }
+        return "No .so driver found in Download/MP3Mobile/driver.";
+    }
+
+    private static void copyFile(File from, File to) throws java.io.IOException {
+        try (InputStream in = new java.io.FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
+            copyKeepOpen(in, out);
         }
     }
 

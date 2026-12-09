@@ -11,6 +11,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
+#include <cstdlib>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -22,6 +23,8 @@
 #include <android/native_window_jni.h>
 #include <SDL3/SDL.h>
 #include <rex/main_android.h>
+#include <adrenotools/driver.h>
+#include <dlfcn.h>
 
 extern "C" void SDL_SetMainReady(void);
 int main(int argc, char** argv);
@@ -181,6 +184,21 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
   time_t now = time(nullptr);
   printf("MP3Mobile: SDL_main start %s", ctime(&now));
   for (int i = 0; i < argc; ++i) printf("  arg[%d] = %s\n", i, argv[i]);
+  // Optional custom Vulkan driver (Mesa Turnip) through libadrenotools. The launcher sets
+  // REX_VK_DRIVER_DIR / REX_VK_DRIVER / REX_VK_HOOK_DIR when a driver was imported.
+  {
+    const char* dir = getenv("REX_VK_DRIVER_DIR");
+    const char* name = getenv("REX_VK_DRIVER");
+    const char* hooks = getenv("REX_VK_HOOK_DIR");
+    if (dir && name && hooks && dir[0] && name[0] && hooks[0]) {
+      void* handle = adrenotools_open_libvulkan(RTLD_NOW | RTLD_LOCAL, ADRENOTOOLS_DRIVER_CUSTOM,
+                                                dir, hooks, dir, name, nullptr, nullptr);
+      __android_log_print(ANDROID_LOG_INFO, "MP3Mobile", "custom Vulkan driver %s%s: %s", dir,
+                          name, handle ? "loaded" : "FAILED");
+      printf("MP3Mobile: custom Vulkan driver %s -> %s\n", name, handle ? "loaded" : "FAILED (system driver)");
+      if (handle) rex::SetAndroidVulkanLoader(handle);
+    }
+  }
   SDL_SetMainReady();
   const int rc = main(argc, argv);
   printf("MP3Mobile: runtime exited with %d\n", rc);
