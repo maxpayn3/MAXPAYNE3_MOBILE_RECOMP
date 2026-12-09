@@ -1066,7 +1066,7 @@ index b71d83f..9e69cdc 100644
    }
  
 diff --git a/src/gpu/xenos/vulkan/pipeline_cache.cpp b/src/gpu/xenos/vulkan/pipeline_cache.cpp
-index 751f808..b4b72db 100644
+index 751f808..e0f523e 100644
 --- a/src/gpu/xenos/vulkan/pipeline_cache.cpp
 +++ b/src/gpu/xenos/vulkan/pipeline_cache.cpp
 @@ -1,3 +1,4 @@
@@ -1199,7 +1199,7 @@ index 751f808..b4b72db 100644
    rasterization_state.frontFace =
        description.front_face_clockwise ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE;
    // Depth bias is enabled only with a depth attachment, r is undefined in the formula without one.
-@@ -2908,6 +2984,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+@@ -2908,8 +2984,13 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
        depth_stencil_state.depthCompareOp = static_cast<VkCompareOp>(
            static_cast<u32>(VK_COMPARE_OP_NEVER) + static_cast<u32>(description.depth_compare_op));
      }
@@ -1208,9 +1208,13 @@ index 751f808..b4b72db 100644
 +      depth_stencil_state.depthCompareOp = VK_COMPARE_OP_ALWAYS;
 +    }
      if (description.stencil_test_enable) {
-       depth_stencil_state.stencilTestEnable = VK_TRUE;
+-      depth_stencil_state.stencilTestEnable = VK_TRUE;
++      static const bool probe_no_stencil = DebugProbe("REX_DBG_NO_STENCIL");
++      depth_stencil_state.stencilTestEnable = probe_no_stencil ? VK_FALSE : VK_TRUE;
        depth_stencil_state.front.failOp =
-@@ -2997,6 +3077,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+           static_cast<VkStencilOp>(static_cast<u32>(VK_STENCIL_OP_KEEP) +
+                                    static_cast<u32>(description.stencil_front_fail_op));
+@@ -2997,6 +3078,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
            color_blend_attachment.alphaBlendOp =
                kBlendOpMap[static_cast<u32>(color_rt.alpha_blend_op)];
          }
@@ -1234,7 +1238,7 @@ index c052436..9520b53 100644
    VkShaderModule depth_float24_round_fragment_shader_ = VK_NULL_HANDLE;
  
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.cpp b/src/gpu/xenos/vulkan/render_target_cache.cpp
-index fc283ce..830975a 100644
+index fc283ce..682f4c6 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.cpp
 +++ b/src/gpu/xenos/vulkan/render_target_cache.cpp
 @@ -1,3 +1,5 @@
@@ -1243,7 +1247,7 @@ index fc283ce..830975a 100644
  /**
   ******************************************************************************
   * Xenia : Xbox 360 Emulator Research Project                                 *
-@@ -197,6 +199,35 @@ bool VulkanRenderTargetCache::Initialize(u32 shared_memory_binding_count) {
+@@ -197,6 +199,37 @@ bool VulkanRenderTargetCache::Initialize(u32 shared_memory_binding_count) {
        path_ = Path::kHostRenderTargets;
      }
    }
@@ -1261,6 +1265,8 @@ index fc283ce..830975a 100644
 +      device_properties.shaderClipDistance ? 1 : 0,
 +      device_properties.constantAlphaColorBlendFactors ? 1 : 0,
 +      device_properties.pointPolygons ? 1 : 0);
++  REXGPU_INFO("DIAG stencil export {}",
++              vulkan_device->GetExtensions().ext_EXT_shader_stencil_export ? 1 : 0);
 +  {
 +    const VkFormat probe[] = {VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT,
 +                              VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_UNORM,
@@ -1279,7 +1285,7 @@ index fc283ce..830975a 100644
  
    constexpr VkFormatFeatureFlags kUsedDepthFormatFeatures =
        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT;
-@@ -1059,6 +1090,41 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
+@@ -1059,6 +1092,41 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
      return false;
    }
  
