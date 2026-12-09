@@ -834,17 +834,19 @@ index 6a215ec..ac657b3 100644
      kSystemConstantTextureSwizzles,
      kSystemConstantAlphaTestReference,
 diff --git a/src/gpu/xenos/vulkan/command_processor.cpp b/src/gpu/xenos/vulkan/command_processor.cpp
-index b71d83f..cabe6ea 100644
+index b71d83f..8eaf8f2 100644
 --- a/src/gpu/xenos/vulkan/command_processor.cpp
 +++ b/src/gpu/xenos/vulkan/command_processor.cpp
-@@ -1,3 +1,6 @@
+@@ -1,3 +1,8 @@
++#include <cstdlib>
++#include <cstdio>
 +#include <format>
 +#include <chrono>
 +#include <atomic>
  /**
   ******************************************************************************
   * Xenia : Xbox 360 Emulator Research Project                                 *
-@@ -3416,7 +3419,22 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3416,7 +3421,22 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
  
    const xenos::RegisterFile& regs = *register_file_;
    (void)index_buffer_info;
@@ -867,7 +869,7 @@ index b71d83f..cabe6ea 100644
      auto vgt_draw_initiator = regs.Get<xenos::reg::VGT_DRAW_INITIATOR>();
      REXGPU_FAIL(
          false,
-@@ -3630,6 +3648,35 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3630,6 +3650,35 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
      return draw_fail("render_target_update");
    }
  
@@ -903,7 +905,7 @@ index b71d83f..cabe6ea 100644
    // The pipeline needs the render target cache render pass and translates the shaders.
    VkPipeline pipeline;
    void* pipeline_handle = nullptr;
-@@ -3646,6 +3693,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3646,6 +3695,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
                                                  &pipeline_is_placeholder);
    if (GetXenosSettings().async_shader_compilation.Get() && pipeline_is_placeholder) {
      frame_used_async_placeholder_pipeline_ = true;
@@ -911,7 +913,7 @@ index b71d83f..cabe6ea 100644
      return true;
    }
    if (pipeline == VK_NULL_HANDLE || pipeline_layout_provider == nullptr) {
-@@ -3698,6 +3746,83 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3698,6 +3748,83 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
        host_render_targets_used && render_target_cache_->IsDepthFloat24ConvertedInPixelShader(),
        host_render_targets_used, pixel_shader && pixel_shader->IsDepthWritten(), viewport_info);
  
@@ -995,13 +997,54 @@ index b71d83f..cabe6ea 100644
    UpdateDynamicState(viewport_info, primitive_polygonal, normalized_depth_control);
  
    auto vgt_draw_initiator = regs.Get<xenos::reg::VGT_DRAW_INITIATOR>();
-@@ -3911,6 +4036,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3911,6 +4038,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
      }
    }
  
 +  diag_done.fetch_add(1, std::memory_order_relaxed);
    return true;
  }
+ 
+@@ -4420,6 +4548,40 @@ bool VulkanCommandProcessor::IssueCopyReadbackResolvePath() {
+     u8* destination = GetPhysicalForWrite(physical_memory_, written_address, written_length);
+     if (destination) {
+       std::memcpy(destination, readback.mapped_data[read_index], written_length);
++      // MP3 Android diagnostics: REX_DBG_DUMP_RESOLVES=<seconds> dumps the raw results of the
++      // resolves issued after that many seconds (one burst) to $REX_DUMP_DIR for offline decoding.
++      static const char* dump_after = std::getenv("REX_DBG_DUMP_RESOLVES");
++      static const char* dump_dir = std::getenv("REX_DUMP_DIR");
++      static const auto start_time = std::chrono::steady_clock::now();
++      static int dumped = 0;
++      if (dump_after && dump_dir && dumped < 64 && written_length <= (8u << 20)) {
++        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
++                           std::chrono::steady_clock::now() - start_time)
++                           .count();
++        if (elapsed >= std::atol(dump_after)) {
++          auto dest_info = register_file_->Get<xenos::reg::RB_COPY_DEST_INFO>();
++          auto dest_pitch = register_file_->Get<xenos::reg::RB_COPY_DEST_PITCH>();
++          auto copy_control = register_file_->Get<xenos::reg::RB_COPY_CONTROL>();
++          auto surface_info = register_file_->Get<xenos::reg::RB_SURFACE_INFO>();
++          u32 color_info = register_file_->values[std::to_underlying(xenos::Register::RB_COLOR_INFO)];
++          u32 depth_info = register_file_->values[std::to_underlying(xenos::Register::RB_DEPTH_INFO)];
++          std::string name = std::format(
++              "{}/r{:03d}_a{:08X}_l{}_f{}_e{}_p{}_h{}_src{}_ci{:08X}_di{:08X}_si{:08X}_eb{}.bin", dump_dir,
++              dumped, written_address, written_length,
++              static_cast<u32>(dest_info.copy_dest_format),
++              static_cast<u32>(dest_info.copy_dest_endian),
++              static_cast<u32>(dest_pitch.copy_dest_pitch),
++              static_cast<u32>(dest_pitch.copy_dest_height),
++              static_cast<u32>(copy_control.copy_src_select), color_info, depth_info,
++              static_cast<u32>(surface_info.value), static_cast<int>(dest_info.copy_dest_exp_bias));
++          if (FILE* f = std::fopen(name.c_str(), "wb")) {
++            std::fwrite(destination, 1, written_length, f);
++            std::fclose(f);
++          }
++          REXGPU_INFO("DIAG dumped resolve {}", name);
++          ++dumped;
++        }
++      }
+     }
+   }
  
 diff --git a/src/gpu/xenos/vulkan/pipeline_cache.cpp b/src/gpu/xenos/vulkan/pipeline_cache.cpp
 index 751f808..b4b72db 100644

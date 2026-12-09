@@ -36,6 +36,9 @@ public class MP3Activity extends SDLActivity {
                 Os.setenv("REX_VK_HOOK_DIR", getApplicationInfo().nativeLibraryDir + "/", true);
                 Log.i(TAG, "custom GPU driver " + drv);
             }
+            File dumpDir = new File(android.os.Environment.getExternalStorageDirectory(), "Download/MP3Mobile/logs/resolves");
+            dumpDir.mkdirs();
+            Os.setenv("REX_DUMP_DIR", dumpDir.getAbsolutePath(), true);
             Os.setenv("HOME", root, true);
             Os.setenv("XDG_DATA_HOME", root + "/data", true);
             Os.setenv("XDG_CONFIG_HOME", root + "/config", true);
