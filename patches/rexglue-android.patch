@@ -816,7 +816,7 @@ index b71d83f..81082fe 100644
  }
  
 diff --git a/src/gpu/xenos/vulkan/pipeline_cache.cpp b/src/gpu/xenos/vulkan/pipeline_cache.cpp
-index 751f808..8fa0c14 100644
+index 751f808..a4d3dc9 100644
 --- a/src/gpu/xenos/vulkan/pipeline_cache.cpp
 +++ b/src/gpu/xenos/vulkan/pipeline_cache.cpp
 @@ -1,3 +1,4 @@
@@ -855,7 +855,7 @@ index 751f808..8fa0c14 100644
                  placeholder_pixel_shader_compile_error);
    }
 +  if (DebugProbe("REX_DBG_MAGENTA") || std::getenv("REX_DBG_MAGENTA_FMT") ||
-+      std::getenv("REX_DBG_MAGENTA_MSAA")) {
++      std::getenv("REX_DBG_MAGENTA_MSAA") || std::getenv("REX_DBG_MAGENTA_DEPTH")) {
 +    std::vector<u32> magenta_spirv;
 +    std::string magenta_error;
 +    if (command_processor_.CompileGLSLToSPIRV(VK_SHADER_STAGE_FRAGMENT_BIT,
@@ -888,7 +888,7 @@ index 751f808..8fa0c14 100644
      kPointConstantCount,
    };
    spv::Id type_system_constants = spv::NoType;
-@@ -2747,6 +2783,32 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+@@ -2747,6 +2783,38 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
      }
      shader_stage_fragment.module = creation_arguments.pixel_shader->GetShaderModule();
      REX_ASSERT(shader_stage_fragment.module != VK_NULL_HANDLE);
@@ -916,12 +916,18 @@ index 751f808..8fa0c14 100644
 +        u32 have = 1u << static_cast<u32>(description.render_pass_key.msaa_samples);
 +        apply = (want == have);
 +      }
++      // REX_DBG_MAGENTA_DEPTH=1 limits the probe to passes with a depth buffer, =0 to passes without.
++      static const char* depth_filter = std::getenv("REX_DBG_MAGENTA_DEPTH");
++      if (apply && depth_filter && depth_filter[0]) {
++        bool has_depth = description.render_pass_key.depth_and_color_used & 1;
++        apply = has_depth == (depth_filter[0] == '1');
++      }
 +      if (apply) shader_stage_fragment.module = debug_magenta_pixel_shader_;
 +    }
    } else {
      if (edram_fragment_shader_interlock) {
        shader_stage_fragment.module = depth_only_fragment_shader_;
-@@ -2908,6 +2970,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+@@ -2908,6 +2976,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
        depth_stencil_state.depthCompareOp = static_cast<VkCompareOp>(
            static_cast<u32>(VK_COMPARE_OP_NEVER) + static_cast<u32>(description.depth_compare_op));
      }
@@ -932,7 +938,7 @@ index 751f808..8fa0c14 100644
      if (description.stencil_test_enable) {
        depth_stencil_state.stencilTestEnable = VK_TRUE;
        depth_stencil_state.front.failOp =
-@@ -2997,6 +3063,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+@@ -2997,6 +3069,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
            color_blend_attachment.alphaBlendOp =
                kBlendOpMap[static_cast<u32>(color_rt.alpha_blend_op)];
          }
