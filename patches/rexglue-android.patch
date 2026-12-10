@@ -982,7 +982,7 @@ index 83a498b..7c25304 100644
      if (msaa_samples == spv::NoResult) {
        msaa_samples = LoadMSAASamplesFromFlags();
 diff --git a/src/gpu/xenos/pipeline/texture/cache.cpp b/src/gpu/xenos/pipeline/texture/cache.cpp
-index d4fc73f..15c417f 100644
+index d4fc73f..052d856 100644
 --- a/src/gpu/xenos/pipeline/texture/cache.cpp
 +++ b/src/gpu/xenos/pipeline/texture/cache.cpp
 @@ -10,6 +10,11 @@
@@ -1103,6 +1103,26 @@ index d4fc73f..15c417f 100644
  bool TextureCache::LoadTextureData(Texture& texture) {
    PendingTextureLoad pending_load;
    PendingSharedMemoryRange pending_ranges[2];
+@@ -799,6 +871,19 @@ void TextureCache::GetTextureKeyFromFetchConstant(const xenos::TextureFetch& fet
+ 
+   xenos::TextureFormat format = GetBaseFormat(fetch.format);
+ 
++  // Max Payne 3 Android workaround: the game's second full-screen depth copy (k_24_8 at
++  // 0x07D38000) comes out as one flat value on this host path, while the first copy of the same
++  // frame's depth (0x19048000) is correct. Effects that read the broken copy (final composite,
++  // character and post passes) are pointed at the good one. REX_NO_MP3_DEPTH_REMAP=1 disables.
++  {
++    static const bool remap_off = std::getenv("REX_NO_MP3_DEPTH_REMAP") != nullptr;
++    if (!remap_off && (base_page << 12) == 0x07D38000u &&
++        (GetBaseFormat(fetch.format) == xenos::TextureFormat::k_24_8 ||
++         GetBaseFormat(fetch.format) == xenos::TextureFormat::k_24_8_FLOAT) && width_minus_1 == 1279 &&
++        height_minus_1 == 719) {
++      base_page = 0x19048000u >> 12;
++    }
++  }
+   key_out.base_page = base_page;
+   key_out.mip_page = mip_page;
+   key_out.dimension = fetch.dimension;
 diff --git a/src/gpu/xenos/shaders/vulkan_spirv/resolve_full_32bpp_cs.h b/src/gpu/xenos/shaders/vulkan_spirv/resolve_full_32bpp_cs.h
 index dc38d29..c79b399 100644
 --- a/src/gpu/xenos/shaders/vulkan_spirv/resolve_full_32bpp_cs.h
