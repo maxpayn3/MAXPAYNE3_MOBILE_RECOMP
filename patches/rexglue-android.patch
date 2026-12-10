@@ -857,6 +857,101 @@ index 6a215ec..ac657b3 100644
      kSystemConstantTextureSwizzledSigns,
      kSystemConstantTextureSwizzles,
      kSystemConstantAlphaTestReference,
+diff --git a/src/gpu/xenos/pipeline/texture/cache.cpp b/src/gpu/xenos/pipeline/texture/cache.cpp
+index d4fc73f..0b446f4 100644
+--- a/src/gpu/xenos/pipeline/texture/cache.cpp
++++ b/src/gpu/xenos/pipeline/texture/cache.cpp
+@@ -10,6 +10,10 @@
+  */
+ 
+ #include <algorithm>
++#include <atomic>
++#include <cstdlib>
++#include <string>
++#include <vector>
+ #include <cstdint>
+ #include <utility>
+ 
+@@ -551,8 +555,11 @@ void TextureCache::Texture::WatchCallback(bool is_mip) {
+ }
+ 
+ void TextureCache::WatchCallback(void* context, [[maybe_unused]] void* data, u64 argument,
+-                                 [[maybe_unused]] bool invalidated_by_gpu) {
++                                 bool invalidated_by_gpu) {
+   Texture& texture = *static_cast<Texture*>(context);
++  if (DiagTexAddr* e = FindDiagTexAddr(texture.GetKey().base_page << 12)) {
++    (invalidated_by_gpu ? e->gpu_inval : e->cpu_inval).fetch_add(1);
++  }
+   texture.WatchCallback(argument != 0);
+   texture.GetTextureCache().texture_became_outdated_.store(true, std::memory_order_release);
+ }
+@@ -706,6 +713,46 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
+   return texture;
+ }
+ 
++
++namespace {
++// MP3 Android diagnostics: REX_DBG_TEX_ADDRS=hex,hex,... logs loads and invalidations of the
++// textures at those guest addresses (first 30 loads each), to check G-buffer reuploads.
++struct DiagTexAddr {
++  u32 address;
++  std::atomic<int> loads{0};
++  std::atomic<int> cpu_inval{0};
++  std::atomic<int> gpu_inval{0};
++};
++std::vector<DiagTexAddr*>& DiagTexAddrs() {
++  static std::vector<DiagTexAddr*> v = [] {
++    std::vector<DiagTexAddr*> r;
++    if (const char* a = std::getenv("REX_DBG_TEX_ADDRS")) {
++      std::string str(a);
++      size_t pos = 0;
++      while (pos < str.size()) {
++        size_t comma = str.find(',', pos);
++        if (comma == std::string::npos) comma = str.size();
++        std::string tok = str.substr(pos, comma - pos);
++        if (!tok.empty()) {
++          auto* e = new DiagTexAddr;
++          e->address = u32(std::strtoul(tok.c_str(), nullptr, 16));
++          r.push_back(e);
++        }
++        pos = comma + 1;
++      }
++    }
++    return r;
++  }();
++  return v;
++}
++DiagTexAddr* FindDiagTexAddr(u32 address) {
++  for (DiagTexAddr* e : DiagTexAddrs()) {
++    if (e->address == address) return e;
++  }
++  return nullptr;
++}
++}  // namespace
++
+ bool TextureCache::LoadTextureData(Texture& texture) {
+   PendingTextureLoad pending_load;
+   PendingSharedMemoryRange pending_ranges[2];
+@@ -722,7 +769,18 @@ bool TextureCache::LoadTextureData(Texture& texture) {
+     return false;
+   }
+ 
+-  return CommitPreparedTextureLoad(pending_load);
++  bool committed = CommitPreparedTextureLoad(pending_load);
++  if (DiagTexAddr* e = FindDiagTexAddr(texture.GetKey().base_page << 12)) {
++    int n = e->loads.fetch_add(1);
++    if (n < 30) {
++      const TextureKey& k = texture.GetKey();
++      REXGPU_INFO("DIAG texload a{:08X} f{} {}x{} load#{} ok{} cpu_inval{} gpu_inval{} scaled{}",
++                  k.base_page << 12, u32(k.format), u32(k.GetWidth()), u32(k.GetHeight()), n + 1,
++                  committed ? 1 : 0, e->cpu_inval.load(), e->gpu_inval.load(),
++                  k.scaled_resolve ? 1 : 0);
++    }
++  }
++  return committed;
+ }
+ 
+ void TextureCache::GetTextureKeyFromFetchConstant(const xenos::TextureFetch& fetch,
 diff --git a/src/gpu/xenos/shaders/vulkan_spirv/resolve_full_32bpp_cs.h b/src/gpu/xenos/shaders/vulkan_spirv/resolve_full_32bpp_cs.h
 index dc38d29..c79b399 100644
 --- a/src/gpu/xenos/shaders/vulkan_spirv/resolve_full_32bpp_cs.h
