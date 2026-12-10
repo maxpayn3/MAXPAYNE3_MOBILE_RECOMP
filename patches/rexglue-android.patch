@@ -858,24 +858,48 @@ index 6a215ec..ac657b3 100644
      kSystemConstantTextureSwizzles,
      kSystemConstantAlphaTestReference,
 diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp b/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
-index 83a498b..b69d6cf 100644
+index 83a498b..816b618 100644
 --- a/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
 +++ b/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
-@@ -9,6 +9,8 @@
+@@ -9,6 +9,10 @@
   * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
   */
  
++#include <cstdio>
++#include <cstring>
 +#include <string>
 +#include <cstdlib>
  #include <cstdint>
  #include <memory>
  #include <utility>
-@@ -333,6 +335,35 @@ spv::Id SPIRVShaderTranslator::Depth20e4To32(SPIRVBuilder& builder, spv::Id f24_
+@@ -333,6 +337,57 @@ spv::Id SPIRVShaderTranslator::Depth20e4To32(SPIRVBuilder& builder, spv::Id f24_
  void SPIRVShaderTranslator::CompleteFragmentShaderInMain() {
    spv::Id msaa_samples = spv::NoResult;
  
 +  // MP3 Android diagnostics: REX_DBG_PS_REG=<ucode hash hex>:<register>[,...] makes that pixel
 +  // shader output the given temporary register as color 0, to inspect values on screen.
++  // REX_DBG_PS_PARAMGEN=<hash>[,...]: output the pixel position / (1280, 720) as color 0, to
++  // check the screen position the lighting shaders build their G-buffer lookups from.
++  if (const char* pg = std::getenv("REX_DBG_PS_PARAMGEN")) {
++    char hash_text[24];
++    std::snprintf(hash_text, sizeof(hash_text), "%016llX",
++                  static_cast<unsigned long long>(GetCurrentShader().GetUcodeDataHash()));
++    if (std::strstr(pg, hash_text) && input_fragment_coordinates_ != spv::NoResult &&
++        !edram_fragment_shader_interlock_ && output_or_var_fragment_data_[0] != spv::NoResult) {
++      spv::Id coord = builder_->createLoad(input_fragment_coordinates_, spv::NoPrecision);
++      id_vector_temp_.clear();
++      id_vector_temp_.push_back(builder_->createBinOp(
++          spv::OpFMul, type_float, builder_->createCompositeExtract(coord, type_float, 0),
++          builder_->makeFloatConstant(1.0f / 1280.0f)));
++      id_vector_temp_.push_back(builder_->createBinOp(
++          spv::OpFMul, type_float, builder_->createCompositeExtract(coord, type_float, 1),
++          builder_->makeFloatConstant(1.0f / 720.0f)));
++      id_vector_temp_.push_back(const_float_0);
++      id_vector_temp_.push_back(builder_->makeFloatConstant(1.0f));
++      builder_->createStore(builder_->createCompositeConstruct(type_float4, id_vector_temp_),
++                            output_or_var_fragment_data_[0]);
++    }
++  }
 +  if (const char* dbg = std::getenv("REX_DBG_PS_REG")) {
 +    std::string list(dbg);
 +    size_t pos = 0;
@@ -18383,15 +18407,46 @@ index fc283ce..dba6c6d 100644
      return true;
    }
 diff --git a/src/gpu/xenos/vulkan/texture_cache.cpp b/src/gpu/xenos/vulkan/texture_cache.cpp
-index c1c61d1..1980955 100644
+index c1c61d1..60d4c10 100644
 --- a/src/gpu/xenos/vulkan/texture_cache.cpp
 +++ b/src/gpu/xenos/vulkan/texture_cache.cpp
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,6 @@
++#include <cstdlib>
++#include <cstdio>
 +#include <atomic>
  /**
   ******************************************************************************
   * Xenia : Xbox 360 Emulator Research Project                                 *
-@@ -1062,8 +1063,27 @@ std::unique_ptr<TextureCache::Texture> VulkanTextureCache::CreateTexture(Texture
+@@ -598,6 +601,28 @@ VkImageView VulkanTextureCache::GetActiveBindingOrNullImageView(u32 fetch_consta
+           is_signed ? vulkan_binding.image_view_signed : vulkan_binding.image_view_unsigned;
+     }
+   }
++  // MP3 Android diagnostics: which host view the lighting textures get (REX_DBG_TEX_ADDRS).
++  if (binding) {
++    static const char* watch = std::getenv("REX_DBG_TEX_ADDRS");
++    static std::atomic<int> view_logs{0};
++    if (watch && view_logs.load() < 40) {
++      char addr[16];
++      std::snprintf(addr, sizeof(addr), "%08X", binding->key.base_page << 12);
++      if (std::strstr(watch, addr)) {
++        view_logs.fetch_add(1);
++        REXGPU_INFO("DIAG texview t{} a{} dim_req{} dim_key{} compat{} signed_req{} view{} tex{} "
++                    "host_swz{:03X} img{:p}",
++                    fetch_constant_index, addr, u32(dimension), u32(binding->key.dimension),
++                    AreDimensionsCompatible(dimension, binding->key.dimension) ? 1 : 0,
++                    is_signed ? 1 : 0, image_view != VK_NULL_HANDLE ? 1 : 0,
++                    binding->texture ? 1 : 0, binding->host_swizzle,
++                    binding->texture
++                        ? static_cast<const void*>(
++                              static_cast<VulkanTexture*>(binding->texture)->GetImage())
++                        : nullptr);
++      }
++    }
++  }
+   if (image_view != VK_NULL_HANDLE) {
+     return image_view;
+   }
+@@ -1062,8 +1087,27 @@ std::unique_ptr<TextureCache::Texture> VulkanTextureCache::CreateTexture(Texture
        }
      }
    }
