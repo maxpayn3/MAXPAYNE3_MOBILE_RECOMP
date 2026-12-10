@@ -858,7 +858,7 @@ index 6a215ec..ac657b3 100644
      kSystemConstantTextureSwizzles,
      kSystemConstantAlphaTestReference,
 diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp b/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
-index 83a498b..816b618 100644
+index 83a498b..7c25304 100644
 --- a/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
 +++ b/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
 @@ -9,6 +9,10 @@
@@ -872,7 +872,7 @@ index 83a498b..816b618 100644
  #include <cstdint>
  #include <memory>
  #include <utility>
-@@ -333,6 +337,57 @@ spv::Id SPIRVShaderTranslator::Depth20e4To32(SPIRVBuilder& builder, spv::Id f24_
+@@ -333,6 +337,58 @@ spv::Id SPIRVShaderTranslator::Depth20e4To32(SPIRVBuilder& builder, spv::Id f24_
  void SPIRVShaderTranslator::CompleteFragmentShaderInMain() {
    spv::Id msaa_samples = spv::NoResult;
  
@@ -884,7 +884,8 @@ index 83a498b..816b618 100644
 +    char hash_text[24];
 +    std::snprintf(hash_text, sizeof(hash_text), "%016llX",
 +                  static_cast<unsigned long long>(GetCurrentShader().GetUcodeDataHash()));
-+    if (std::strstr(pg, hash_text) && input_fragment_coordinates_ != spv::NoResult &&
++    bool pg_all = std::strcmp(pg, "ALL") == 0 && GetPSParamGenInterpolator() != UINT32_MAX;
++    if ((pg_all || std::strstr(pg, hash_text)) && input_fragment_coordinates_ != spv::NoResult &&
 +        !edram_fragment_shader_interlock_ && output_or_var_fragment_data_[0] != spv::NoResult) {
 +      spv::Id coord = builder_->createLoad(input_fragment_coordinates_, spv::NoPrecision);
 +      id_vector_temp_.clear();
@@ -17784,7 +17785,7 @@ index 5296869..76bb1c0 100644
 +    0x0004003D, 0x0000000B, 0x00000038, 0x00000010, 0x000200FE, 0x00000038, 0x00010038,
  };
 diff --git a/src/gpu/xenos/vulkan/command_processor.cpp b/src/gpu/xenos/vulkan/command_processor.cpp
-index b71d83f..110b717 100644
+index b71d83f..3e273e7 100644
 --- a/src/gpu/xenos/vulkan/command_processor.cpp
 +++ b/src/gpu/xenos/vulkan/command_processor.cpp
 @@ -1,3 +1,8 @@
@@ -18142,6 +18143,42 @@ index b71d83f..110b717 100644
      }
    }
  
+@@ -6211,12 +6505,35 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
+     }
+   }
+   size_t pixel_texture_image_info_offset = descriptor_write_image_info_.size();
++  // MP3 Android diagnostics: descriptors given to chosen pixel shaders (REX_DBG_PS_DESC=hash,...).
++  static const char* dbg_desc = std::getenv("REX_DBG_PS_DESC");
++  static std::atomic<int> dbg_desc_logs{0};
++  bool log_desc = false;
++  if (dbg_desc && pixel_shader && dbg_desc_logs.load() < 40) {
++    char hash_text[24];
++    std::snprintf(hash_text, sizeof(hash_text), "%016llX",
++                  static_cast<unsigned long long>(pixel_shader->GetUcodeDataHash()));
++    log_desc = std::strstr(dbg_desc, hash_text) != nullptr;
++    if (log_desc) {
++      dbg_desc_logs.fetch_add(1);
++      REXGPU_INFO("DIAG psdesc {} write{} textures{} samplers{}", hash_text,
++                  write_pixel_textures ? 1 : 0, texture_count_pixel, sampler_count_pixel);
++    }
++  }
+   if (write_pixel_textures && texture_count_pixel) {
+     for (const VulkanShader::TranslatedTextureBinding& texture_binding : *textures_pixel) {
+       VkDescriptorImageInfo& descriptor_image_info = descriptor_write_image_info_.emplace_back();
+       descriptor_image_info.imageView = texture_cache_->GetActiveBindingOrNullImageView(
+           texture_binding.fetch_constant, texture_binding.dimension,
+           static_cast<bool>(texture_binding.is_signed));
++      if (log_desc) {
++        xenos::TextureFetch fe = regs.GetTextureFetch(texture_binding.fetch_constant);
++        REXGPU_INFO("DIAG psdesc   tf{} dim{} signed{} view{:p} fetch_addr{:08X} fetch_fmt{}",
++                    u32(texture_binding.fetch_constant), u32(texture_binding.dimension),
++                    u32(texture_binding.is_signed),
++                    static_cast<const void*>(descriptor_image_info.imageView),
++                    u32(fe.base_address) << 12, u32(fe.format));
++      }
+       descriptor_image_info.imageLayout = descriptor_image_info.imageView != VK_NULL_HANDLE
+                                               ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+                                               : VK_IMAGE_LAYOUT_UNDEFINED;
 diff --git a/src/gpu/xenos/vulkan/pipeline_cache.cpp b/src/gpu/xenos/vulkan/pipeline_cache.cpp
 index 751f808..e0f523e 100644
 --- a/src/gpu/xenos/vulkan/pipeline_cache.cpp
