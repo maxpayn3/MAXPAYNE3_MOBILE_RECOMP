@@ -858,7 +858,7 @@ index 6a215ec..ac657b3 100644
      kSystemConstantTextureSwizzles,
      kSystemConstantAlphaTestReference,
 diff --git a/src/gpu/xenos/pipeline/texture/cache.cpp b/src/gpu/xenos/pipeline/texture/cache.cpp
-index d4fc73f..0b446f4 100644
+index d4fc73f..2045e0c 100644
 --- a/src/gpu/xenos/pipeline/texture/cache.cpp
 +++ b/src/gpu/xenos/pipeline/texture/cache.cpp
 @@ -10,6 +10,10 @@
@@ -872,24 +872,10 @@ index d4fc73f..0b446f4 100644
  #include <cstdint>
  #include <utility>
  
-@@ -551,8 +555,11 @@ void TextureCache::Texture::WatchCallback(bool is_mip) {
+@@ -550,9 +554,51 @@ void TextureCache::Texture::WatchCallback(bool is_mip) {
+   }
  }
  
- void TextureCache::WatchCallback(void* context, [[maybe_unused]] void* data, u64 argument,
--                                 [[maybe_unused]] bool invalidated_by_gpu) {
-+                                 bool invalidated_by_gpu) {
-   Texture& texture = *static_cast<Texture*>(context);
-+  if (DiagTexAddr* e = FindDiagTexAddr(texture.GetKey().base_page << 12)) {
-+    (invalidated_by_gpu ? e->gpu_inval : e->cpu_inval).fetch_add(1);
-+  }
-   texture.WatchCallback(argument != 0);
-   texture.GetTextureCache().texture_became_outdated_.store(true, std::memory_order_release);
- }
-@@ -706,6 +713,46 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
-   return texture;
- }
- 
-+
 +namespace {
 +// MP3 Android diagnostics: REX_DBG_TEX_ADDRS=hex,hex,... logs loads and invalidations of the
 +// textures at those guest addresses (first 30 loads each), to check G-buffer reuploads.
@@ -928,6 +914,21 @@ index d4fc73f..0b446f4 100644
 +  return nullptr;
 +}
 +}  // namespace
++
+ void TextureCache::WatchCallback(void* context, [[maybe_unused]] void* data, u64 argument,
+-                                 [[maybe_unused]] bool invalidated_by_gpu) {
++                                 bool invalidated_by_gpu) {
+   Texture& texture = *static_cast<Texture*>(context);
++  if (DiagTexAddr* e = FindDiagTexAddr(texture.GetKey().base_page << 12)) {
++    (invalidated_by_gpu ? e->gpu_inval : e->cpu_inval).fetch_add(1);
++  }
+   texture.WatchCallback(argument != 0);
+   texture.GetTextureCache().texture_became_outdated_.store(true, std::memory_order_release);
+ }
+@@ -706,6 +752,7 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
+   return texture;
+ }
+ 
 +
  bool TextureCache::LoadTextureData(Texture& texture) {
    PendingTextureLoad pending_load;
