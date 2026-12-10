@@ -857,6 +857,32 @@ index 6a215ec..ac657b3 100644
      kSystemConstantTextureSwizzledSigns,
      kSystemConstantTextureSwizzles,
      kSystemConstantAlphaTestReference,
+diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator_fetch.cpp b/src/gpu/xenos/pipeline/shader/spirv_translator_fetch.cpp
+index f3e33cc..f4bd7fe 100644
+--- a/src/gpu/xenos/pipeline/shader/spirv_translator_fetch.cpp
++++ b/src/gpu/xenos/pipeline/shader/spirv_translator_fetch.cpp
+@@ -9,6 +9,7 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <cstdlib>
+ #include <climits>
+ #include <cmath>
+ #include <memory>
+@@ -493,6 +494,13 @@ void SPIRVShaderTranslator::ProcessTextureFetchInstruction(
+   } else {
+     bool use_computed_lod = instr.attributes.use_computed_lod &&
+                             (IsPixelShader() || instr.attributes.use_register_gradients);
++    // MP3 Android diagnostics: REX_DBG_TEX_LOD0=1 samples level 0 (plus bias) with an explicit
++    // LOD instead of computed gradients, to test gradient-based sampling on the device.
++    static const bool dbg_tex_lod0 = std::getenv("REX_DBG_TEX_LOD0") != nullptr;
++    if (dbg_tex_lod0 && instr.opcode != xenos::ucode::FetchOpcode::kGetTextureComputedLOD &&
++        !instr.attributes.use_register_gradients) {
++      use_computed_lod = false;
++    }
+     if (instr.opcode == xenos::ucode::FetchOpcode::kGetTextureComputedLOD &&
+         (!use_computed_lod || instr.attributes.use_register_gradients)) {
+       REX_ASSERT_ALWAYS();
 diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp b/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
 index 83a498b..7c25304 100644
 --- a/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
