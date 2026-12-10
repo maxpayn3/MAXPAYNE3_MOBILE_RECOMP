@@ -857,6 +857,55 @@ index 6a215ec..ac657b3 100644
      kSystemConstantTextureSwizzledSigns,
      kSystemConstantTextureSwizzles,
      kSystemConstantAlphaTestReference,
+diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp b/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
+index 83a498b..b69d6cf 100644
+--- a/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
++++ b/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
+@@ -9,6 +9,8 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <string>
++#include <cstdlib>
+ #include <cstdint>
+ #include <memory>
+ #include <utility>
+@@ -333,6 +335,35 @@ spv::Id SPIRVShaderTranslator::Depth20e4To32(SPIRVBuilder& builder, spv::Id f24_
+ void SPIRVShaderTranslator::CompleteFragmentShaderInMain() {
+   spv::Id msaa_samples = spv::NoResult;
+ 
++  // MP3 Android diagnostics: REX_DBG_PS_REG=<ucode hash hex>:<register>[,...] makes that pixel
++  // shader output the given temporary register as color 0, to inspect values on screen.
++  if (const char* dbg = std::getenv("REX_DBG_PS_REG")) {
++    std::string list(dbg);
++    size_t pos = 0;
++    while (pos < list.size()) {
++      size_t comma = list.find(',', pos);
++      if (comma == std::string::npos) comma = list.size();
++      std::string tok = list.substr(pos, comma - pos);
++      size_t colon = tok.find(':');
++      if (colon != std::string::npos) {
++        u64 hash = std::strtoull(tok.substr(0, colon).c_str(), nullptr, 16);
++        int reg = std::atoi(tok.substr(colon + 1).c_str());
++        if (hash == GetCurrentShader().GetUcodeDataHash() && reg >= 0 &&
++            u32(reg) < GetRegisterCount() && !edram_fragment_shader_interlock_ &&
++            output_or_var_fragment_data_[0] != spv::NoResult) {
++          id_vector_temp_.clear();
++          id_vector_temp_.push_back(builder_->makeIntConstant(reg));
++          spv::Id value = builder_->createLoad(
++              builder_->createAccessChain(spv::StorageClassFunction, var_main_registers_,
++                                          id_vector_temp_),
++              spv::NoPrecision);
++          builder_->createStore(value, output_or_var_fragment_data_[0]);
++        }
++      }
++      pos = comma + 1;
++    }
++  }
++
+   if (edram_fragment_shader_interlock_ && !FSIIsDepthStencilEarly()) {
+     if (msaa_samples == spv::NoResult) {
+       msaa_samples = LoadMSAASamplesFromFlags();
 diff --git a/src/gpu/xenos/pipeline/texture/cache.cpp b/src/gpu/xenos/pipeline/texture/cache.cpp
 index d4fc73f..6319919 100644
 --- a/src/gpu/xenos/pipeline/texture/cache.cpp
