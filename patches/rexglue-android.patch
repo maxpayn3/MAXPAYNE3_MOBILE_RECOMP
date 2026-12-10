@@ -858,13 +858,14 @@ index 6a215ec..ac657b3 100644
      kSystemConstantTextureSwizzles,
      kSystemConstantAlphaTestReference,
 diff --git a/src/gpu/xenos/pipeline/texture/cache.cpp b/src/gpu/xenos/pipeline/texture/cache.cpp
-index d4fc73f..31df48f 100644
+index d4fc73f..6319919 100644
 --- a/src/gpu/xenos/pipeline/texture/cache.cpp
 +++ b/src/gpu/xenos/pipeline/texture/cache.cpp
-@@ -10,6 +10,10 @@
+@@ -10,6 +10,11 @@
   */
  
  #include <algorithm>
++#include <format>
 +#include <atomic>
 +#include <cstdlib>
 +#include <string>
@@ -872,7 +873,7 @@ index d4fc73f..31df48f 100644
  #include <cstdint>
  #include <utility>
  
-@@ -227,6 +231,45 @@ bool TextureCache::PrepareTextureLoad(Texture& texture, PendingTextureLoad& pend
+@@ -227,6 +232,48 @@ bool TextureCache::PrepareTextureLoad(Texture& texture, PendingTextureLoad& pend
    return true;
  }
  
@@ -903,6 +904,9 @@ index d4fc73f..31df48f 100644
 +        pos = comma + 1;
 +      }
 +    }
++    std::string list;
++    for (auto* e : r) list += std::format(" {:08X}", e->address);
++    REXGPU_INFO("DIAG texaddrs env={} parsed{}", std::getenv("REX_DBG_TEX_ADDRS") ? 1 : 0, list);
 +    return r;
 +  }();
 +  return v;
@@ -918,7 +922,7 @@ index d4fc73f..31df48f 100644
  bool TextureCache::CommitPreparedTextureLoad(const PendingTextureLoad& pending_load) {
    if (!pending_load.texture || (!pending_load.load_base && !pending_load.load_mips)) {
      return true;
-@@ -234,6 +277,16 @@ bool TextureCache::CommitPreparedTextureLoad(const PendingTextureLoad& pending_l
+@@ -234,6 +281,16 @@ bool TextureCache::CommitPreparedTextureLoad(const PendingTextureLoad& pending_l
  
    Texture& texture = *pending_load.texture;
    TextureKey texture_key = texture.GetKey();
@@ -935,7 +939,7 @@ index d4fc73f..31df48f 100644
    if (texture_key.scaled_resolve) {
      // Padding not yet touched by a resolve counts in the texture size, so it must be resident.
      if (pending_load.load_base &&
-@@ -351,6 +404,15 @@ void TextureCache::RequestTextures(u32 used_texture_mask) {
+@@ -351,6 +408,15 @@ void TextureCache::RequestTextures(u32 used_texture_mask) {
        }
        binding.texture_signed = nullptr;
      }
@@ -951,7 +955,7 @@ index d4fc73f..31df48f 100644
      if (load_unsigned_data) {
        queue_pending_texture_load(binding.texture);
      }
-@@ -550,9 +612,13 @@ void TextureCache::Texture::WatchCallback(bool is_mip) {
+@@ -550,9 +616,13 @@ void TextureCache::Texture::WatchCallback(bool is_mip) {
    }
  }
  
@@ -966,7 +970,7 @@ index d4fc73f..31df48f 100644
    texture.WatchCallback(argument != 0);
    texture.GetTextureCache().texture_became_outdated_.store(true, std::memory_order_release);
  }
-@@ -706,6 +772,7 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
+@@ -706,6 +776,7 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
    return texture;
  }
  
