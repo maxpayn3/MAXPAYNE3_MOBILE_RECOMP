@@ -858,7 +858,7 @@ index 6a215ec..ac657b3 100644
      kSystemConstantTextureSwizzles,
      kSystemConstantAlphaTestReference,
 diff --git a/src/gpu/xenos/pipeline/texture/cache.cpp b/src/gpu/xenos/pipeline/texture/cache.cpp
-index d4fc73f..2045e0c 100644
+index d4fc73f..31df48f 100644
 --- a/src/gpu/xenos/pipeline/texture/cache.cpp
 +++ b/src/gpu/xenos/pipeline/texture/cache.cpp
 @@ -10,6 +10,10 @@
@@ -872,8 +872,8 @@ index d4fc73f..2045e0c 100644
  #include <cstdint>
  #include <utility>
  
-@@ -550,9 +554,51 @@ void TextureCache::Texture::WatchCallback(bool is_mip) {
-   }
+@@ -227,6 +231,45 @@ bool TextureCache::PrepareTextureLoad(Texture& texture, PendingTextureLoad& pend
+   return true;
  }
  
 +namespace {
@@ -915,6 +915,47 @@ index d4fc73f..2045e0c 100644
 +}
 +}  // namespace
 +
+ bool TextureCache::CommitPreparedTextureLoad(const PendingTextureLoad& pending_load) {
+   if (!pending_load.texture || (!pending_load.load_base && !pending_load.load_mips)) {
+     return true;
+@@ -234,6 +277,16 @@ bool TextureCache::CommitPreparedTextureLoad(const PendingTextureLoad& pending_l
+ 
+   Texture& texture = *pending_load.texture;
+   TextureKey texture_key = texture.GetKey();
++  if (DiagTexAddr* e = FindDiagTexAddr(texture_key.base_page << 12)) {
++    int n = e->loads.fetch_add(1);
++    if (n < 40) {
++      REXGPU_INFO("DIAG texload a{:08X} f{} {}x{} load#{} base{} mips{} cpu_inval{} gpu_inval{} scaled{}",
++                  texture_key.base_page << 12, u32(texture_key.format), texture_key.GetWidth(),
++                  texture_key.GetHeight(), n + 1, pending_load.load_base ? 1 : 0,
++                  pending_load.load_mips ? 1 : 0, e->cpu_inval.load(), e->gpu_inval.load(),
++                  u32(texture_key.scaled_resolve));
++    }
++  }
+   if (texture_key.scaled_resolve) {
+     // Padding not yet touched by a resolve counts in the texture size, so it must be resident.
+     if (pending_load.load_base &&
+@@ -351,6 +404,15 @@ void TextureCache::RequestTextures(u32 used_texture_mask) {
+       }
+       binding.texture_signed = nullptr;
+     }
++    if (DiagTexAddr* e = FindDiagTexAddr(binding.key.base_page << 12)) {
++      static std::atomic<int> bind_logs{0};
++      if (key_changed && bind_logs.fetch_add(1) < 60) {
++        REXGPU_INFO("DIAG texbind t{} a{:08X} f{} {}x{} tex{} signed_sep{} loads_so_far{}", index,
++                    binding.key.base_page << 12, u32(binding.key.format), binding.key.GetWidth(),
++                    binding.key.GetHeight(), binding.texture ? 1 : 0,
++                    IsSignedVersionSeparateForFormat(binding.key) ? 1 : 0, e->loads.load());
++      }
++    }
+     if (load_unsigned_data) {
+       queue_pending_texture_load(binding.texture);
+     }
+@@ -550,9 +612,13 @@ void TextureCache::Texture::WatchCallback(bool is_mip) {
+   }
+ }
+ 
++
  void TextureCache::WatchCallback(void* context, [[maybe_unused]] void* data, u64 argument,
 -                                 [[maybe_unused]] bool invalidated_by_gpu) {
 +                                 bool invalidated_by_gpu) {
@@ -925,7 +966,7 @@ index d4fc73f..2045e0c 100644
    texture.WatchCallback(argument != 0);
    texture.GetTextureCache().texture_became_outdated_.store(true, std::memory_order_release);
  }
-@@ -706,6 +752,7 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
+@@ -706,6 +772,7 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
    return texture;
  }
  
@@ -933,26 +974,6 @@ index d4fc73f..2045e0c 100644
  bool TextureCache::LoadTextureData(Texture& texture) {
    PendingTextureLoad pending_load;
    PendingSharedMemoryRange pending_ranges[2];
-@@ -722,7 +769,18 @@ bool TextureCache::LoadTextureData(Texture& texture) {
-     return false;
-   }
- 
--  return CommitPreparedTextureLoad(pending_load);
-+  bool committed = CommitPreparedTextureLoad(pending_load);
-+  if (DiagTexAddr* e = FindDiagTexAddr(texture.GetKey().base_page << 12)) {
-+    int n = e->loads.fetch_add(1);
-+    if (n < 30) {
-+      const TextureKey& k = texture.GetKey();
-+      REXGPU_INFO("DIAG texload a{:08X} f{} {}x{} load#{} ok{} cpu_inval{} gpu_inval{} scaled{}",
-+                  k.base_page << 12, u32(k.format), u32(k.GetWidth()), u32(k.GetHeight()), n + 1,
-+                  committed ? 1 : 0, e->cpu_inval.load(), e->gpu_inval.load(),
-+                  k.scaled_resolve ? 1 : 0);
-+    }
-+  }
-+  return committed;
- }
- 
- void TextureCache::GetTextureKeyFromFetchConstant(const xenos::TextureFetch& fetch,
 diff --git a/src/gpu/xenos/shaders/vulkan_spirv/resolve_full_32bpp_cs.h b/src/gpu/xenos/shaders/vulkan_spirv/resolve_full_32bpp_cs.h
 index dc38d29..c79b399 100644
 --- a/src/gpu/xenos/shaders/vulkan_spirv/resolve_full_32bpp_cs.h
