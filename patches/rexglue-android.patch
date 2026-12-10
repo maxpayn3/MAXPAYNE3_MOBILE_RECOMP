@@ -858,7 +858,7 @@ index 6a215ec..ac657b3 100644
      kSystemConstantTextureSwizzles,
      kSystemConstantAlphaTestReference,
 diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator_fetch.cpp b/src/gpu/xenos/pipeline/shader/spirv_translator_fetch.cpp
-index f3e33cc..f4bd7fe 100644
+index f3e33cc..8ee626c 100644
 --- a/src/gpu/xenos/pipeline/shader/spirv_translator_fetch.cpp
 +++ b/src/gpu/xenos/pipeline/shader/spirv_translator_fetch.cpp
 @@ -9,6 +9,7 @@
@@ -883,6 +883,30 @@ index f3e33cc..f4bd7fe 100644
      if (instr.opcode == xenos::ucode::FetchOpcode::kGetTextureComputedLOD &&
          (!use_computed_lod || instr.attributes.use_register_gradients)) {
        REX_ASSERT_ALWAYS();
+@@ -1241,6 +1249,23 @@ void SPIRVShaderTranslator::ProcessTextureFetchInstruction(
+         if (use_computed_lod) {
+           spv::Id lod_gradient_scale = builder_->CreateUnaryBuiltinCall(
+               type_float, ext_inst_glsl_std_450_, GLSLstd450Exp2, lod);
++          // Android: for textures with a single mip level (mip_min_level == mip_max_level in
++          // fetch constant word 4, such as G-buffers read by deferred lighting), drop the
++          // computed gradients so level 0 is sampled directly. Adreno drivers returned flat,
++          // averaged values for these full-screen lookups through explicit gradients; with one
++          // level the gradients only pick between the min and mag filters.
++          if (!instr.attributes.use_register_gradients) {
++            spv::Id mip_min_level = builder_->createTriOp(
++                spv::OpBitFieldUExtract, type_uint, fetch_constant_word_4,
++                builder_->makeUintConstant(2), builder_->makeUintConstant(4));
++            spv::Id mip_max_level = builder_->createTriOp(
++                spv::OpBitFieldUExtract, type_uint, fetch_constant_word_4,
++                builder_->makeUintConstant(6), builder_->makeUintConstant(4));
++            spv::Id single_level =
++                builder_->createBinOp(spv::OpIEqual, type_bool, mip_min_level, mip_max_level);
++            lod_gradient_scale = builder_->createTriOp(spv::OpSelect, type_float, single_level,
++                                                       const_float_0, lod_gradient_scale);
++          }
+           switch (instr.dimension) {
+             case xenos::FetchOpDimension::k1D: {
+               spv::Id gradient_h_1d, gradient_v_1d;
 diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp b/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
 index 83a498b..7c25304 100644
 --- a/src/gpu/xenos/pipeline/shader/spirv_translator_rb.cpp
