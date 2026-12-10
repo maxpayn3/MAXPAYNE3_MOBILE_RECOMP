@@ -907,7 +907,7 @@ index 83a498b..b69d6cf 100644
      if (msaa_samples == spv::NoResult) {
        msaa_samples = LoadMSAASamplesFromFlags();
 diff --git a/src/gpu/xenos/pipeline/texture/cache.cpp b/src/gpu/xenos/pipeline/texture/cache.cpp
-index d4fc73f..6319919 100644
+index d4fc73f..15c417f 100644
 --- a/src/gpu/xenos/pipeline/texture/cache.cpp
 +++ b/src/gpu/xenos/pipeline/texture/cache.cpp
 @@ -10,6 +10,11 @@
@@ -988,23 +988,24 @@ index d4fc73f..6319919 100644
    if (texture_key.scaled_resolve) {
      // Padding not yet touched by a resolve counts in the texture size, so it must be resident.
      if (pending_load.load_base &&
-@@ -351,6 +408,15 @@ void TextureCache::RequestTextures(u32 used_texture_mask) {
+@@ -351,6 +408,16 @@ void TextureCache::RequestTextures(u32 used_texture_mask) {
        }
        binding.texture_signed = nullptr;
      }
 +    if (DiagTexAddr* e = FindDiagTexAddr(binding.key.base_page << 12)) {
 +      static std::atomic<int> bind_logs{0};
 +      if (key_changed && bind_logs.fetch_add(1) < 60) {
-+        REXGPU_INFO("DIAG texbind t{} a{:08X} f{} {}x{} tex{} signed_sep{} loads_so_far{}", index,
++        REXGPU_INFO("DIAG texbind t{} a{:08X} f{} {}x{} mipmax{} mippage{:X} pitch{} tex{} signed_sep{} loads_so_far{}", index,
 +                    binding.key.base_page << 12, u32(binding.key.format), binding.key.GetWidth(),
-+                    binding.key.GetHeight(), binding.texture ? 1 : 0,
++                    binding.key.GetHeight(), u32(binding.key.mip_max_level),
++                    u32(binding.key.mip_page), u32(binding.key.pitch), binding.texture ? 1 : 0,
 +                    IsSignedVersionSeparateForFormat(binding.key) ? 1 : 0, e->loads.load());
 +      }
 +    }
      if (load_unsigned_data) {
        queue_pending_texture_load(binding.texture);
      }
-@@ -550,9 +616,13 @@ void TextureCache::Texture::WatchCallback(bool is_mip) {
+@@ -550,9 +617,13 @@ void TextureCache::Texture::WatchCallback(bool is_mip) {
    }
  }
  
@@ -1019,7 +1020,7 @@ index d4fc73f..6319919 100644
    texture.WatchCallback(argument != 0);
    texture.GetTextureCache().texture_became_outdated_.store(true, std::memory_order_release);
  }
-@@ -706,6 +776,7 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
+@@ -706,6 +777,7 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
    return texture;
  }
  
@@ -17759,7 +17760,7 @@ index 5296869..76bb1c0 100644
 +    0x0004003D, 0x0000000B, 0x00000038, 0x00000010, 0x000200FE, 0x00000038, 0x00010038,
  };
 diff --git a/src/gpu/xenos/vulkan/command_processor.cpp b/src/gpu/xenos/vulkan/command_processor.cpp
-index b71d83f..2f52f21 100644
+index b71d83f..110b717 100644
 --- a/src/gpu/xenos/vulkan/command_processor.cpp
 +++ b/src/gpu/xenos/vulkan/command_processor.cpp
 @@ -1,3 +1,8 @@
@@ -17813,7 +17814,7 @@ index b71d83f..2f52f21 100644
      auto vgt_draw_initiator = regs.Get<xenos::reg::VGT_DRAW_INITIATOR>();
      REXGPU_FAIL(
          false,
-@@ -3630,6 +3655,99 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3630,6 +3655,103 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
      return draw_fail("render_target_update");
    }
  
@@ -17885,6 +17886,10 @@ index b71d83f..2f52f21 100644
 +                             u32(fe.size_2d.width) + 1, u32(fe.size_2d.height) + 1,
 +                             u32(fe.num_format), u32(fe.sign_x), u32(fe.sign_y), u32(fe.sign_z),
 +                             u32(fe.sign_w), u32(fe.tiled), u32(fe.swizzle));
++            if (u32(fe.size_2d.width) + 1 >= 640) {
++              t += std::format("{{{:08X} {:08X} {:08X} {:08X} {:08X} {:08X}}}", fe.dword_0,
++                               fe.dword_1, fe.dword_2, fe.dword_3, fe.dword_4, fe.dword_5);
++            }
 +          }
 +          std::string consts;
 +          const Shader::ConstantRegisterMap& cmap = pixel_shader->GetConstantRegisterMap();
@@ -17913,7 +17918,7 @@ index b71d83f..2f52f21 100644
    // The pipeline needs the render target cache render pass and translates the shaders.
    VkPipeline pipeline;
    void* pipeline_handle = nullptr;
-@@ -3646,6 +3764,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3646,6 +3768,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
                                                  &pipeline_is_placeholder);
    if (GetXenosSettings().async_shader_compilation.Get() && pipeline_is_placeholder) {
      frame_used_async_placeholder_pipeline_ = true;
@@ -17921,7 +17926,7 @@ index b71d83f..2f52f21 100644
      return true;
    }
    if (pipeline == VK_NULL_HANDLE || pipeline_layout_provider == nullptr) {
-@@ -3698,6 +3817,83 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3698,6 +3821,83 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
        host_render_targets_used && render_target_cache_->IsDepthFloat24ConvertedInPixelShader(),
        host_render_targets_used, pixel_shader && pixel_shader->IsDepthWritten(), viewport_info);
  
@@ -18005,7 +18010,7 @@ index b71d83f..2f52f21 100644
    UpdateDynamicState(viewport_info, primitive_polygonal, normalized_depth_control);
  
    auto vgt_draw_initiator = regs.Get<xenos::reg::VGT_DRAW_INITIATOR>();
-@@ -3911,6 +4107,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3911,6 +4111,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
      }
    }
  
@@ -18013,7 +18018,7 @@ index b71d83f..2f52f21 100644
    return true;
  }
  
-@@ -4420,6 +4617,99 @@ bool VulkanCommandProcessor::IssueCopyReadbackResolvePath() {
+@@ -4420,6 +4621,99 @@ bool VulkanCommandProcessor::IssueCopyReadbackResolvePath() {
      u8* destination = GetPhysicalForWrite(physical_memory_, written_address, written_length);
      if (destination) {
        std::memcpy(destination, readback.mapped_data[read_index], written_length);
