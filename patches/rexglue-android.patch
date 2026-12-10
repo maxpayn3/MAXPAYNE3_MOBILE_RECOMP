@@ -18402,7 +18402,7 @@ index c052436..9520b53 100644
    VkShaderModule depth_float24_round_fragment_shader_ = VK_NULL_HANDLE;
  
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.cpp b/src/gpu/xenos/vulkan/render_target_cache.cpp
-index fc283ce..dba6c6d 100644
+index fc283ce..39821bd 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.cpp
 +++ b/src/gpu/xenos/vulkan/render_target_cache.cpp
 @@ -1,3 +1,5 @@
@@ -18449,7 +18449,7 @@ index fc283ce..dba6c6d 100644
  
    constexpr VkFormatFeatureFlags kUsedDepthFormatFeatures =
        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT;
-@@ -1059,6 +1092,43 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
+@@ -1059,6 +1092,49 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
      return false;
    }
  
@@ -18475,11 +18475,14 @@ index fc283ce..dba6c6d 100644
 +              (u64(shader_index & 0xFF) << 36) | (u64(resolve_info.copy_dest_extent_length != 0) << 35) |
 +              (u64(resolve_info.rb_copy_control.copy_command) << 32) | (u64(w & 0xFFFF) << 16) |
 +              u64(h & 0xFFFF);
++    // Depth resolves are also keyed by destination so each depth copy target is reported.
++    if (is_depth) key ^= u64(resolve_info.copy_dest_base) * 0x9E3779B97F4A7C15ull;
 +    std::lock_guard<std::mutex> lock(diag_mutex);
 +    if (diag_seen.size() < 200 && diag_seen.insert(key).second) {
 +      REXGPU_INFO(
 +          "DIAG resolve {} fmt {} msaa{} {}x{} -> dest fmt {} len {} copy_shader {} cmd {} "
-+          "clear c{} d{} exp_bias {} dest_number {}",
++          "clear c{} d{} exp_bias {} dest_number {} dest_addr {:08X} edram_base {} pitch_tiles {} "
++          "sample_sel {}",
 +          is_depth ? "depth" : "color", static_cast<u32>(edram.format),
 +          1u << static_cast<u32>(edram.msaa_samples), w, h,
 +          static_cast<u32>(resolve_info.copy_dest_info.copy_dest_format),
@@ -18487,7 +18490,10 @@ index fc283ce..dba6c6d 100644
 +          static_cast<u32>(resolve_info.rb_copy_control.copy_command),
 +          resolve_info.IsClearingColor() ? 1 : 0, resolve_info.IsClearingDepth() ? 1 : 0,
 +          static_cast<int>(resolve_info.copy_dest_info.copy_dest_exp_bias),
-+          static_cast<u32>(resolve_info.copy_dest_info.copy_dest_number));
++          static_cast<u32>(resolve_info.copy_dest_info.copy_dest_number),
++          resolve_info.copy_dest_base, static_cast<u32>(edram.base_tiles),
++          static_cast<u32>(edram.pitch_tiles),
++          static_cast<u32>(resolve_info.copy_dest_coordinate_info.copy_sample_select));
 +    }
 +  }
    if (!resolve_info.coordinate_info.width_div_8 || !resolve_info.height_div_8) {
