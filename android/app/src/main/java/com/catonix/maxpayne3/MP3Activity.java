@@ -140,7 +140,9 @@ public class MP3Activity extends SDLActivity {
         // Max Payne 3 binds some textures with an "invalid" fetch constant type during cutscenes;
         // the Xbox GPU tolerates it, so let the translator do the same instead of dropping draws.
         args.add("--gpu.xenos.allow_invalid_fetch_constants=true");
-        args.add("--gpu.xenos.readback_resolve=full");
+        // Delayed resolve readback, made safe in the SDK patch (a slot is copied only once the GPU finished it).
+        // "full" waited for the whole GPU at every resolve: ~100 ms of a ~140 ms frame (v0.7.8 measurement).
+        args.add("--gpu.xenos.readback_resolve=fast");
         // Show frames even while new shaders are still compiling. Skipping them made the game look
         // frozen (black scene, stuck picture) at the first gameplay section.
         args.add("--gpu.vulkan.async_skip_incomplete_frames=false");
