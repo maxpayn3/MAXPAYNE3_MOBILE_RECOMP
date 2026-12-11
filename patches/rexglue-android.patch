@@ -542,6 +542,58 @@ index ce26b83..cc2eafc 100644
    find_package(PkgConfig REQUIRED)
    pkg_check_modules(X11_XCB REQUIRED x11-xcb)
    pkg_check_modules(WAYLAND REQUIRED wayland-client)
+diff --git a/src/gpu/xenos/command_processor.cpp b/src/gpu/xenos/command_processor.cpp
+index d619981..62f84d1 100644
+--- a/src/gpu/xenos/command_processor.cpp
++++ b/src/gpu/xenos/command_processor.cpp
+@@ -17,6 +17,8 @@
+ #include <cmath>
+ #include <cstring>
+ #include <string_view>
++#include <mutex>
++#include <unordered_set>
+ 
+ #include <format>
+ 
+@@ -1451,6 +1453,21 @@ bool CommandProcessor::ExecutePacketType3_SET_SHADER_CONSTANTS(memory::RingBuffe
+   return true;
+ }
+ 
++// MP3 native renderer Stage 3a: where each shader the GPU loads comes from (once per address / type, at most 1,500):
++// the packet, the guest address the microcode is read from, its size, the emulator's microcode hash (the name of its
++// shader dumps) and the first microcode dwords. Lets the game-side probe find the microcode in the game's own objects.
++static void Mp3LogShaderLoad(const char* packet, u32 type, u32 addr, u32 size_dwords, const u32* ucode,
++                             const Shader* shader) {
++  static std::mutex m;
++  static std::unordered_set<u64> seen;
++  std::lock_guard<std::mutex> lock(m);
++  if (seen.size() >= 1500 || !seen.insert((u64(addr) << 2) | type).second) return;
++  u32 w[4] = {};
++  for (u32 i = 0; i < 4 && i < size_dwords && ucode; ++i) w[i] = rex::byte_swap(ucode[i]);
++  REXGPU_INFO("DIAG shaderload {} type {} addr {:08X} size {} hash {:016X} first {:08X} {:08X} {:08X} {:08X}", packet,
++              type, addr, size_dwords, shader ? shader->GetUcodeDataHash() : 0, w[0], w[1], w[2], w[3]);
++}
++
+ bool CommandProcessor::ExecutePacketType3_IM_LOAD(memory::RingBuffer* reader,
+                                                   [[maybe_unused]] u32 packet,
+                                                   [[maybe_unused]] u32 count) {
+@@ -1470,6 +1487,7 @@ bool CommandProcessor::ExecutePacketType3_IM_LOAD(memory::RingBuffer* reader,
+     return true;
+   }
+   auto shader = LoadShader(shader_type, addr, shader_ucode, size_dwords);
++  Mp3LogShaderLoad("IM_LOAD", u32(shader_type), addr, size_dwords, shader_ucode, shader);
+   switch (shader_type) {
+     case xenos::ShaderType::kVertex:
+       active_vertex_shader_ = shader;
+@@ -1501,6 +1519,8 @@ bool CommandProcessor::ExecutePacketType3_IM_LOAD_IMMEDIATE(memory::RingBuffer*
+   auto shader = LoadShader(shader_type, static_cast<u32>(reader->GetReadPtr()),
+                            reinterpret_cast<u32*>(reader->GetBuffer() + reader->GetReadOffset()),
+                            size_dwords);
++  Mp3LogShaderLoad("IM_LOAD_IMMEDIATE", u32(shader_type), static_cast<u32>(reader->GetReadPtr()), size_dwords,
++                   reinterpret_cast<const u32*>(reader->GetBuffer() + reader->GetReadOffset()), shader);
+   switch (shader_type) {
+     case xenos::ShaderType::kVertex:
+       active_vertex_shader_ = shader;
 diff --git a/src/gpu/xenos/draw_state.cpp b/src/gpu/xenos/draw_state.cpp
 index b72912d..a17240c 100644
 --- a/src/gpu/xenos/draw_state.cpp
