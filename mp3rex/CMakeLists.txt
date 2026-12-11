@@ -16,7 +16,8 @@ endif ()
 rexglue_project(mp3 OUTPUT_DIR generated/default)
 
 # Host sources. src/main.cpp stays on the executable.
-set(MP3_HOST_SOURCES src/mp3_hooks.cpp)
+# Native renderer Stage 1: graphics call probe (src/d3d_probe*.cpp, docs/native/STAGE0_D3D_MAP.md).
+set(MP3_HOST_SOURCES src/mp3_hooks.cpp src/d3d_probe.cpp src/d3d_probe_hooks.cpp)
 
 # OBJECT and never STATIC, an archive drops the REX_EXPORT symbols.
 add_library(mp3_common OBJECT ${MP3_HOST_SOURCES})
