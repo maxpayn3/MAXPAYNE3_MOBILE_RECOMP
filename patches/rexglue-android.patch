@@ -18640,7 +18640,7 @@ index fc283ce..d479acc 100644
      return true;
    }
 diff --git a/src/gpu/xenos/vulkan/texture_cache.cpp b/src/gpu/xenos/vulkan/texture_cache.cpp
-index c1c61d1..60d4c10 100644
+index c1c61d1..0effbd4 100644
 --- a/src/gpu/xenos/vulkan/texture_cache.cpp
 +++ b/src/gpu/xenos/vulkan/texture_cache.cpp
 @@ -1,3 +1,6 @@
@@ -18706,6 +18706,79 @@ index c1c61d1..60d4c10 100644
 +                xenos::FormatInfo::Get(key.format)->name);
      return nullptr;
    }
+ 
+@@ -1673,6 +1717,72 @@ bool VulkanTextureCache::LoadHostTextureDataFromResidentMemory(Texture& texture,
+     copy_region.imageExtent.depth = std::max(depth >> level, UINT32_C(1));
+   }
+ 
++  // MP3 Android diagnostics: REX_DBG_TEX_READBACK=<hex guest address> copies the loaded host
++  // texture data (the output of the load shader on this GPU, before the image copy) of the
++  // 300th load of that texture to Download/MP3Mobile/logs/resolves/texload_<addr>.bin, to compare
++  // with the guest data offline.
++  {
++    struct TexReadback {
++      VkBuffer buffer = VK_NULL_HANDLE;
++      VkDeviceMemory memory = VK_NULL_HANDLE;
++      u64 submission = 0;
++      VkDeviceSize size = 0;
++      u32 address = 0;
++      u32 width = 0, height = 0, pitch_blocks = 0;
++      bool done = false;
++    };
++    static TexReadback rb;
++    static std::atomic<int> rb_loads{0};
++    static const char* rb_env = std::getenv("REX_DBG_TEX_READBACK");
++    const gpu::vulkan::VulkanDevice::Functions& rb_dfn = vulkan_device->GetFunctions();
++    const VkDevice rb_device = vulkan_device->GetDevice();
++    if (rb.buffer != VK_NULL_HANDLE &&
++        command_processor_.GetCompletedSubmission() >= rb.submission) {
++      void* mapping;
++      if (rb_dfn.vkMapMemory(rb_device, rb.memory, 0, VK_WHOLE_SIZE, 0, &mapping) == VK_SUCCESS) {
++        const char* dir = std::getenv("REX_DUMP_DIR");
++        if (dir) {
++          char path[512];
++          std::snprintf(path, sizeof(path), "%s/texload_%08X_w%u_h%u_pb%u.bin", dir, rb.address,
++                        rb.width, rb.height, rb.pitch_blocks);
++          if (FILE* f = std::fopen(path, "wb")) {
++            std::fwrite(mapping, 1, size_t(rb.size), f);
++            std::fclose(f);
++            REXGPU_INFO("DIAG texreadback wrote {} ({} bytes)", path, u64(rb.size));
++          }
++        }
++        rb_dfn.vkUnmapMemory(rb_device, rb.memory);
++      }
++      rb_dfn.vkDestroyBuffer(rb_device, rb.buffer, nullptr);
++      rb_dfn.vkFreeMemory(rb_device, rb.memory, nullptr);
++      rb.buffer = VK_NULL_HANDLE;
++      rb.done = true;
++    }
++    if (rb_env && !rb.done && rb.buffer == VK_NULL_HANDLE &&
++        (texture_key.base_page << 12) == u32(std::strtoul(rb_env, nullptr, 16)) &&
++        rb_loads.fetch_add(1) == 300) {
++      VkDeviceSize size = host_layout_base.layer_size_bytes;
++      if (gpu::vulkan::objects::CreateDedicatedAllocationBuffer(
++              vulkan_device, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
++              gpu::vulkan::objects::MemoryPurpose::kReadback, rb.buffer, rb.memory)) {
++        VkBufferCopy region;
++        region.srcOffset = host_layout_base.offset_bytes;
++        region.dstOffset = 0;
++        region.size = size;
++        command_buffer.CmdVkCopyBuffer(scratch_buffer, rb.buffer, 1, &region);
++        rb.submission = command_processor_.GetCurrentSubmission();
++        rb.size = size;
++        rb.address = texture_key.base_page << 12;
++        rb.width = width;
++        rb.height = height;
++        rb.pitch_blocks = host_layout_base.x_pitch_blocks;
++        REXGPU_INFO("DIAG texreadback queued a{:08X} {} bytes", rb.address, u64(size));
++      } else {
++        rb.buffer = VK_NULL_HANDLE;
++      }
++    }
++  }
++
+   return true;
+ }
  
 diff --git a/src/ui/sdl3/sdl3_ui_driver.cpp b/src/ui/sdl3/sdl3_ui_driver.cpp
 index 66350ba..313c39f 100644
