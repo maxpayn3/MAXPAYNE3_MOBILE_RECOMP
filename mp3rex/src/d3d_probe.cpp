@@ -28,6 +28,9 @@
 #include <vector>
 
 #include <dlfcn.h>
+#include <mutex>
+#include <string>
+#include <sys/uio.h>
 #include <unistd.h>
 #include <sys/syscall.h>
 
@@ -74,6 +77,74 @@ uint32_t LoadBE32(const uint8_t* base, uint32_t address) {
   uint32_t v;
   std::memcpy(&v, base + address, 4);
   return __builtin_bswap32(v);
+}
+
+// --- Stage 3a: the HUD's inputs, read from the game's own objects --------------------------------------------------
+// During a capture frame: every shader object bound (83031690 / 83031898 r4) and texture object bound (83036A00 r5)
+// is dumped once (its first dwords, and 64 bytes behind each pointer-like dword, to find the microcode / texture
+// header layout by comparing with the emulator's shader dumps), and every DrawVertices (83029848: prim, count,
+// stride) is dumped with its inline vertices (83029838) and the device's fetch-constant shadow (dev+0x480, 32 x 6
+// dwords). Reads go through process_vm_readv, so an address that is not mapped returns an error instead of crashing.
+constexpr uint32_t kSetVertexShader = 0x83031690u, kSetPixelShader = 0x83031898u, kSetTexture = 0x83036A00u,
+                   kEndVertices = 0x83029838u;
+std::mutex g_obj_mutex;
+std::string g_obj_text;
+std::vector<uint32_t> g_obj_seen;
+uint32_t g_pending_prim = 0, g_pending_count = 0, g_pending_stride = 0, g_vertex_draws = 0;
+
+bool SafeRead(const uint8_t* base, uint32_t address, void* out, size_t size) {
+  if (!base || address < 0x1000u || address >= 0xE0000000u) return false;
+  iovec local{out, size};
+  iovec remote{const_cast<uint8_t*>(base) + address, size};
+  return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == ssize_t(size);
+}
+
+void AppendDwords(std::string& t, const uint8_t* base, uint32_t address, uint32_t dwords) {
+  std::vector<uint32_t> v(dwords);
+  if (!SafeRead(base, address, v.data(), dwords * 4)) { t += " (unreadable)\n"; return; }
+  for (uint32_t i = 0; i < dwords; ++i) {
+    char b[12];
+    std::snprintf(b, sizeof(b), "%s%08X", (i % 8) ? " " : (i ? "\n    " : "    "), __builtin_bswap32(v[i]));
+    t += b;
+  }
+  t += "\n";
+}
+
+bool LooksLikePointer(uint32_t v) {
+  return (v >= 0x00010000u && v < 0x20000000u) || (v >= 0x40000000u && v < 0x60000000u) ||
+         (v >= 0x70000000u && v < 0x80000000u) || (v >= 0xA0000000u && v < 0xC0000000u);
+}
+
+void DumpObject(const char* kind, uint32_t object, const uint8_t* base) {
+  if (!object) return;
+  for (uint32_t o : g_obj_seen) if (o == object) return;
+  g_obj_seen.push_back(object);
+  char h[96];
+  std::snprintf(h, sizeof(h), "%s %08X:\n", kind, object);
+  g_obj_text += h;
+  std::vector<uint32_t> v(32);
+  if (!SafeRead(base, object, v.data(), 128)) { g_obj_text += "    (unreadable)\n"; return; }
+  AppendDwords(g_obj_text, base, object, 32);
+  for (int i = 0; i < 32; ++i) {
+    const uint32_t d = __builtin_bswap32(v[i]);
+    if (!LooksLikePointer(d)) continue;
+    std::snprintf(h, sizeof(h), "  +0x%02X -> %08X:\n", i * 4, d);
+    g_obj_text += h;
+    AppendDwords(g_obj_text, base, d, 16);
+  }
+}
+
+void WriteObjects(int number) {
+  std::lock_guard<std::mutex> lock(g_obj_mutex);
+  char path[256];
+  std::snprintf(path, sizeof(path), "/storage/emulated/0/Download/MP3Mobile/logs/d3d_objects_%d.txt", number);
+  if (FILE* f = std::fopen(path, "w")) {
+    std::fputs(g_obj_text.c_str(), f);
+    std::fclose(f);
+  }
+  g_obj_text.clear();
+  g_obj_seen.clear();
+  g_vertex_draws = 0;
 }
 
 void RequestGpuFrameLog() {
@@ -218,6 +289,7 @@ void Hit(uint32_t index, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uin
       std::vector<Event> copy(g_events.begin(), g_events.begin() + n);
       std::thread([copy = std::move(copy), number, n]() {
         WriteCapture(copy, number, n);
+        WriteObjects(number);
         g_capture.store(0, std::memory_order_release);
       }).detach();
     }
@@ -233,6 +305,34 @@ void Hit(uint32_t index, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uin
       if (e.has_shadow) {
         for (int k = 0; k < 8; ++k) e.shadow[k] = LoadBE32(base, r3 + 10368 + 4 * k);
         for (int k = 0; k < 8; ++k) e.shadow[8 + k] = LoadBE32(base, r3 + 10548 + 4 * k);
+      }
+    }
+    // Stage 3a dumps.
+    if (address == kSetVertexShader || address == kSetPixelShader || address == kSetTexture || address == kDraw ||
+        address == kEndVertices) {
+      std::lock_guard<std::mutex> lock(g_obj_mutex);
+      if (g_obj_text.size() < 8u * 1024 * 1024) {
+        if (address == kSetVertexShader) DumpObject("vertex_shader", r4, base);
+        else if (address == kSetPixelShader) DumpObject("pixel_shader", r4, base);
+        else if (address == kSetTexture) DumpObject("texture", r5, base);
+        else if (address == kDraw) {
+          g_pending_prim = r4; g_pending_count = r5; g_pending_stride = r6;
+          if (g_vertex_draws < 400 && r3 >= 0x40000000u && r3 < 0x50000000u) {
+            char h[160];
+            std::snprintf(h, sizeof(h), "draw_vertices #%u seq %u: prim %u count %u stride %u, fetch shadow dev+0x480:\n",
+                          g_vertex_draws, i, r4, r5, r6);
+            g_obj_text += h;
+            AppendDwords(g_obj_text, base, r3 + 0x480, 192);
+          }
+        } else if (address == kEndVertices && g_vertex_draws < 400) {
+          const uint32_t lo = std::min(r4, r7) >= 0x100u ? std::min(r4, r7) - 0x80u : 0;
+          char h[160];
+          std::snprintf(h, sizeof(h), "end_vertices #%u: r4 %08X r5 %08X r6 %08X r7 %08X r8 %08X, bytes from %08X:\n",
+                        g_vertex_draws, r4, r5, r6, r7, r8, lo);
+          g_obj_text += h;
+          AppendDwords(g_obj_text, base, lo, std::min<uint32_t>(96, 32 + (g_pending_count * g_pending_stride) / 4));
+          ++g_vertex_draws;
+        }
       }
     }
   }
