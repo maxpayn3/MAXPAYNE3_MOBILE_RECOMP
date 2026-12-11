@@ -293,8 +293,10 @@ void Hit(uint32_t index, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uin
       g_event_count.store(0, std::memory_order_relaxed);
       g_capture_frame = g_slots[index].calls.load(std::memory_order_relaxed);
       RequestGpuFrameLog();
+      g_post_wanted = kShaderUpload;
       g_capture.store(2, std::memory_order_release);
     } else if (st == 2) {
+      g_post_wanted = 0;
       g_capture.store(3, std::memory_order_release);
       const uint32_t n = std::min(g_event_count.load(std::memory_order_relaxed), kMaxEvents);
       const int number = g_capture_number.fetch_add(1) + 1;
@@ -374,6 +376,58 @@ void Hit(uint32_t index, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uin
     }
   }
   s.other_callers.fetch_add(1, std::memory_order_relaxed);
+}
+
+volatile uint32_t g_post_wanted = 0;
+
+// After 0x8303CA38 wrote a shader change into the command buffer at r4: find the PM4 packets it wrote that load
+// shader microcode - IM_LOAD (0x25: physical address | type, start << 16 | size in dwords) and IM_LOAD_IMMEDIATE (0x27:
+// the microcode inline) - and dump what the GPU will read. This is the GPU's own input, so it settles where the
+// microcode lives without guessing object layouts.
+void PostHit(uint32_t address, uint32_t r4_in, const uint8_t* base) {
+  if (address != kShaderUpload || g_capture.load(std::memory_order_relaxed) != 2) return;
+  std::vector<uint32_t> cb(96);
+  std::vector<uint32_t> raw(96);
+  if (!SafeRead(base, r4_in, raw.data(), raw.size() * 4)) return;
+  for (size_t i = 0; i < raw.size(); ++i) cb[i] = __builtin_bswap32(raw[i]);
+  std::lock_guard<std::mutex> lock(g_obj_mutex);
+  if (g_obj_text.size() > 8u * 1024 * 1024) return;
+  static uint32_t logged = 0;
+  for (size_t i = 0; i + 2 < cb.size(); ++i) {
+    const uint32_t h = cb[i];
+    if ((h >> 30) != 3) continue;
+    const uint32_t op = (h >> 8) & 0x7F, count = ((h >> 16) & 0x3FFF) + 1;
+    if (op != 0x25 && op != 0x27) continue;
+    const uint32_t type = cb[i + 1] & 3, start = cb[i + 2] >> 16, size = cb[i + 2] & 0xFFFF;
+    char line[200];
+    if (op == 0x25) {
+      const uint32_t phys = cb[i + 1] & ~3u;
+      std::snprintf(line, sizeof(line),
+                    "im_load at cb %08X+%zu: type %u (0 vs, 1 ps) phys %08X start %u size %u dwords; first dwords:\n",
+                    r4_in, i * 4, type, phys, start, size);
+      g_obj_text += line;
+      for (uint32_t view : {0x00000000u, 0xA0000000u, 0xC0000000u, 0xE0000000u}) {
+        std::snprintf(line, sizeof(line), "  via %08X:\n", view | (phys & 0x1FFFFFFFu));
+        g_obj_text += line;
+        AppendDwords(g_obj_text, base, view | (phys & 0x1FFFFFFFu), std::min<uint32_t>(size ? size : 16, 16));
+      }
+      // The whole program once per address (for hashing offline), up to 4,096 dwords.
+      if (logged < 300 && size && size <= 4096) {
+        ++logged;
+        std::snprintf(line, sizeof(line), "  full program via %08X (%u dwords):\n", 0xA0000000u | (phys & 0x1FFFFFFFu), size);
+        g_obj_text += line;
+        AppendDwords(g_obj_text, base, 0xA0000000u | (phys & 0x1FFFFFFFu), size);
+      }
+    } else {
+      std::snprintf(line, sizeof(line), "im_load_immediate at cb %08X+%zu: type %u start %u size %u dwords (packet %u)\n",
+                    r4_in, i * 4, type, start, size, count);
+      g_obj_text += line;
+      if (logged < 300 && size && size <= 4096) {
+        ++logged;
+        AppendDwords(g_obj_text, base, r4_in + uint32_t(i * 4) + 12, size);
+      }
+    }
+  }
 }
 
 }  // namespace mp3::d3d_probe
