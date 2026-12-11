@@ -57,7 +57,7 @@ else
   n=0
   for p in "$K14"/patches/rexglue-sdk/full/*.diff; do git -C "$SDK" apply --whitespace=nowarn "$p"; n=$((n + 1)); done
   echo "applied $n WWE 2K14 SDK patches"
-  for p in patches/k14-sdk/*.patch; do git -C "$SDK" apply --whitespace=nowarn "$p"; echo "applied $(basename "$p")"; done
+  for p in "$ROOT"/patches/k14-sdk/*.patch; do git -C "$SDK" apply --whitespace=nowarn "$p"; echo "applied $(basename "$p")"; done
   echo "$SDK_ID" > "$SDK/.mp3-sdk-id"
   rm -rf "$HOST_BUILD" "$SDK_BUILD" "$SDK_INSTALL"   # a new SDK source: rebuild everything from it
 fi
