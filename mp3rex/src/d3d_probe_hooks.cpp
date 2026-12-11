@@ -9,7 +9,7 @@
   extern "C" REX_FUNC(name) {                                                                                     \
     if (mp3::d3d_probe::g_on)                                                                                     \
       mp3::d3d_probe::Hit(index, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32, ctx.r8.u32,           \
-                          uint32_t(ctx.lr));                                                                      \
+                          uint32_t(ctx.lr), base);                                                                      \
     __imp__##name(ctx, base);                                                                                     \
   }
 #include "d3d_probe_list.inc"

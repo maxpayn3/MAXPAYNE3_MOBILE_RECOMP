@@ -8,5 +8,7 @@ namespace mp3::d3d_probe {
 extern bool g_on;
 // Called at the entry of every probed guest function (d3d_probe_hooks.cpp), before the original runs: its first
 // argument registers and the guest return address (who called it).
-void Hit(uint32_t index, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uint32_t r7, uint32_t r8, uint32_t lr);
+// base = host address of guest address 0 (to read the device's register shadow at draws during a frame capture).
+void Hit(uint32_t index, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uint32_t r7, uint32_t r8, uint32_t lr,
+         const uint8_t* base);
 }  // namespace mp3::d3d_probe
