@@ -103,7 +103,7 @@ void AppendDwords(std::string& t, const uint8_t* base, uint32_t address, uint32_
   std::vector<uint32_t> v(dwords);
   if (!SafeRead(base, address, v.data(), dwords * 4)) { t += " (unreadable)\n"; return; }
   for (uint32_t i = 0; i < dwords; ++i) {
-    char b[12];
+    char b[24];
     std::snprintf(b, sizeof(b), "%s%08X", (i % 8) ? " " : (i ? "\n    " : "    "), __builtin_bswap32(v[i]));
     t += b;
   }
@@ -131,6 +131,14 @@ void DumpObject(const char* kind, uint32_t object, const uint8_t* base) {
     std::snprintf(h, sizeof(h), "  +0x%02X -> %08X:\n", i * 4, d);
     g_obj_text += h;
     AppendDwords(g_obj_text, base, d, 16);
+    // Physical addresses (microcode, texture data) are seen through the 0xA0000000 view; flag bits in the top
+    // nibble of some fields are dropped first.
+    const uint32_t phys = d & 0x1FFFFFFFu;
+    if (phys >= 0x1000u) {
+      std::snprintf(h, sizeof(h), "  +0x%02X phys %08X via %08X:\n", i * 4, phys, 0xA0000000u | phys);
+      g_obj_text += h;
+      AppendDwords(g_obj_text, base, 0xA0000000u | phys, 16);
+    }
   }
 }
 

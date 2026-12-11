@@ -48,3 +48,19 @@ the texture objects (83036A00 r5 -> fetch constant), the inline vertices (830298
 setters, plus the device shadow), the target (front buffer composite after the scene). The Xenos shaders will be
 translated with the SDK's own shader translator (already in the build), then drawn by our Vulkan pass on top of
 the emulated scene; the emulated HUD draws are then skipped.
+
+## Stage 3a results (v0.7.2-stage3a dumps, 2026-12-11)
+
+Verified from `d3d_objects_*.txt` (217 shader objects, textures, 400 vertex draws per capture):
+
+- **Fetch-constant shadow at dev+0x480** holds standard Xenos texture fetch constants, 6 dwords each. Example slot:
+  `8A004800 19048097 0059E4FF 01000D11 00000000 00000210` = base 0x19048000 (the frame's good depth copy),
+  1280x720 (width-1 0x4FF, height-1 0x2CF). So every draw's textures can be read from the game's own state.
+- **Texture objects** (83036A00 r5) embed the same 6-dword fetch constant at +0x1C, e.g. `82000002 00CE9400
+  001FE0FF 00000D10 000000C0 ...` = a 256x256 texture.
+- **HUD / inline vertices**: 36-byte vertices in the command buffer (`A8xxxxxx`), float positions + a packed colour
+  (`FFFFFFFF`) + UVs; primitive 5 (triangle fan) and 8 (rectangle list), counts 3-20.
+- **Shader objects**: physical (address, size) pairs at +0x44 / +0x48 (e.g. `05F80000`, `0x1D1` = 465 dwords: one
+  dumped fragment shader is exactly 1,860 bytes), more pairs at +0x50 / +0x5C. Not yet proven: the dump read those
+  addresses through the virtual view (all zeros). v0.7.3 reads them through the 0xA0000000 physical view so the
+  bytes can be matched against the emulator's microcode dumps.
