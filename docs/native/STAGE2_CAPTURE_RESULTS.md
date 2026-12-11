@@ -64,3 +64,22 @@ Verified from `d3d_objects_*.txt` (217 shader objects, textures, 400 vertex draw
   dumped fragment shader is exactly 1,860 bytes), more pairs at +0x50 / +0x5C. Not yet proven: the dump read those
   addresses through the virtual view (all zeros). v0.7.3 reads them through the 0xA0000000 physical view so the
   bytes can be matched against the emulator's microcode dumps.
+
+## Stage 3a: where the shader microcode lives (v0.7.7, 2026-12-11) - SOLVED
+
+The emulator's shader-load log (`DIAG shaderload`, 1,500 unique loads in one run):
+
+- **1,369 loads are `IM_LOAD_IMMEDIATE`**: the microcode copied inline into the command buffer (addresses 0x088xxxxx,
+  0x1942xxxx = ring / command buffer).
+- **131 loads are `IM_LOAD`** (PM4 opcode **0x27**, not 0x25 as v0.7.6 assumed): the microcode stays in physical memory
+  at 0x0508xxxx-0x0520xxxx and 0x193Fxxxx; the packet carries `address | type` and the size in dwords.
+- In the command buffer, the runtime writes per shader change `C0022F00 <phys> <size> <0x10>` (LOAD_ALU_CONSTANT,
+  opcode 0x2F: the shader's constants) followed by `C0012700 <phys | type> <size>` (IM_LOAD). Seen verbatim in the
+  v0.7.7 command-buffer dumps (e.g. `C0012700 050FE6E0 000000D8` = vertex shader at 0x050FE6E0, 216 dwords).
+- The objects RAGE passes to 83031690 / 83031898 do not hold these addresses (they are RAGE shader wrappers; their
+  0x05F8xxxx fields are something else).
+
+Consequence for the native renderer: the reliable per-draw source of shaders (and constants) is what the D3D runtime
+writes into the command buffer for that draw (IM_LOAD / IM_LOAD_IMMEDIATE / LOAD_ALU_CONSTANT), read with the
+emulator's own packet decoding, not the game's objects. The HUD path therefore belongs in the SDK's GPU module
+(shader translator, texture loader, Vulkan device all there), fed by the draws the probe identifies as HUD.
