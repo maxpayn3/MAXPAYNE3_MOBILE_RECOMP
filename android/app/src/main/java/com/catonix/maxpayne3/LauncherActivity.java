@@ -465,40 +465,55 @@ public class LauncherActivity extends Activity {
     private void shareLogs() {
         if (!hasStorage()) { status.setText("Allow storage access first."); return; }
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-        File zip = zipLogs(stamp);
-        if (zip == null) { status.setText("Could not create the logs zip."); return; }
-        status.setText("Logs saved: Download/MP3Mobile/" + zip.getName());
-        android.media.MediaScannerConnection.scanFile(this, new String[] {zip.getAbsolutePath()},
-                new String[] {"application/zip"}, (path, uri) -> runOnUiThread(() -> {
-                    if (uri == null) return;
-                    Intent send = new Intent(Intent.ACTION_SEND);
-                    send.setType("application/zip");
-                    send.putExtra(Intent.EXTRA_STREAM, uri);
-                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    try { startActivity(Intent.createChooser(send, "Send MP3 logs")); } catch (Exception ignored) { }
-                }));
+        status.setText("Packing logs...");
+        // Off the UI thread: zipping on it froze the launcher ("app not responding").
+        new Thread(() -> {
+            File zip = zipLogs(stamp);
+            runOnUiThread(() -> {
+                if (zip == null) { status.setText("Could not create the logs zip."); return; }
+                status.setText("Logs saved: Download/MP3Mobile/" + zip.getName()
+                        + " (" + Math.max(1, zip.length() / 1024) + " KB)");
+                android.media.MediaScannerConnection.scanFile(this, new String[] {zip.getAbsolutePath()},
+                        new String[] {"application/zip"}, (path, uri) -> runOnUiThread(() -> {
+                            if (uri == null) return;
+                            Intent send = new Intent(Intent.ACTION_SEND);
+                            send.setType("application/zip");
+                            send.putExtra(Intent.EXTRA_STREAM, uri);
+                            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            try { startActivity(Intent.createChooser(send, "Send MP3 logs")); } catch (Exception ignored) { }
+                        }));
+            });
+        }, "mp3-zip-logs").start();
     }
 
-    /** Packs every log of the last run into Download/MP3Mobile/MP3Mobile_logs_<time>.zip. */
+    // Logs older than this are left out of the zip (they stay in the folder).
+    private static final long ZIP_MAX_AGE_MS = 2L * 60 * 60 * 1000;
+    private static final int ZIP_MAX_FILES = 25;
+
+    /**
+     * Packs the recent logs into Download/MP3Mobile/MP3Mobile_logs_<time>.zip: the newest files of the last two hours
+     * (at most 25), without the big diagnostic dump folders (shaders/, resolves/) that made the zip huge and slow.
+     */
     private File zipLogs(String stamp) {
         File dir = logDir();
         File zip = new File(dir.getParentFile(), "MP3Mobile_logs_" + stamp + ".zip");
+        File[] files = dir.listFiles(File::isFile);
+        if (files == null) files = new File[0];
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        long now = System.currentTimeMillis();
         try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(zip))) {
-            addToZip(z, dir, "");
+            int n = 0;
+            for (File f : files) {
+                if (n >= ZIP_MAX_FILES) break;
+                if (n > 0 && now - f.lastModified() > ZIP_MAX_AGE_MS) break;
+                z.putNextEntry(new ZipEntry(f.getName()));
+                try (InputStream in = new java.io.FileInputStream(f)) { copyKeepOpen(in, z); }
+                z.closeEntry();
+                n++;
+            }
             return zip;
         } catch (Exception e) {
             return null;
-        }
-    }
-
-    private static void addToZip(ZipOutputStream z, File dir, String prefix) throws java.io.IOException {
-        File[] files = dir.listFiles();
-        if (files == null) return;
-        for (File f : files) {
-            if (f.isDirectory()) { addToZip(z, f, prefix + f.getName() + "/"); continue; }
-            z.putNextEntry(new ZipEntry(prefix + f.getName()));
-            try (InputStream in = new java.io.FileInputStream(f)) { copyKeepOpen(in, z); }
-            z.closeEntry();
         }
     }
 
