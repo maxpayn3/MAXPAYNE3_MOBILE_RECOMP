@@ -93,7 +93,7 @@ std::vector<uint32_t> g_obj_seen;
 uint32_t g_pending_prim = 0, g_pending_count = 0, g_pending_stride = 0, g_vertex_draws = 0;
 
 bool SafeRead(const uint8_t* base, uint32_t address, void* out, size_t size) {
-  if (!base || address < 0x1000u || address >= 0xE0000000u) return false;
+  if (!base || address < 0x1000u) return false;
   iovec local{out, size};
   iovec remote{const_cast<uint8_t*>(base) + address, size};
   return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == ssize_t(size);
@@ -133,11 +133,15 @@ void DumpObject(const char* kind, uint32_t object, const uint8_t* base) {
     AppendDwords(g_obj_text, base, d, 16);
     // Physical addresses (microcode, texture data) are seen through the 0xA0000000 view; flag bits in the top
     // nibble of some fields are dropped first.
+    // Physical memory is seen through three views (0xA0000000 64 KB pages, 0xC0000000 16 MB pages, 0xE0000000 4 KB
+    // pages); which one the runtime allocated microcode in is not known, so all three are read.
     const uint32_t phys = d & 0x1FFFFFFFu;
     if (phys >= 0x1000u) {
-      std::snprintf(h, sizeof(h), "  +0x%02X phys %08X via %08X:\n", i * 4, phys, 0xA0000000u | phys);
-      g_obj_text += h;
-      AppendDwords(g_obj_text, base, 0xA0000000u | phys, 16);
+      for (uint32_t view : {0xA0000000u, 0xC0000000u, 0xE0000000u}) {
+        std::snprintf(h, sizeof(h), "  +0x%02X phys %08X via %08X:\n", i * 4, phys, view | phys);
+        g_obj_text += h;
+        AppendDwords(g_obj_text, base, view | phys, 8);
+      }
     }
   }
 }
