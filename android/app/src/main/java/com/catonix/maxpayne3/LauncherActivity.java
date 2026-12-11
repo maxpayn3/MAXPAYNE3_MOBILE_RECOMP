@@ -73,6 +73,13 @@ public class LauncherActivity extends Activity {
     static final String[] FRAMEGEN_VALUES = {"off", "on"};
     static final String[] FRAMEGEN_LABELS = {"Off", "On (smoother, adds latency)"};
 
+    // Classic build test switches (TEST SETTINGS card): one install, several configurations.
+    static final String KEY_TURNIP_MODE = "test_turnip_mode", KEY_READBACK = "test_readback";
+    static final String[] TURNIP_VALUES = {"sysmem", "tiled"};
+    static final String[] TURNIP_LABELS = {"Safe (sysmem, no driver crash)", "Fast (tiled, may crash)"};
+    static final String[] READBACK_VALUES = {"full", "fast"};
+    static final String[] READBACK_LABELS = {"Stable (no flicker)", "Fast (+~2 FPS, flickers)"};
+
     static String pref(Context ctx, String key, String def) {
         return ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(key, def);
     }
@@ -200,6 +207,19 @@ public class LauncherActivity extends Activity {
         driverCard.addView(sysDriver, matchWrap(dp(8)));
         right.addView(driverCard, matchWrap(dp(0)));
 
+        if (!isNativeBuild(this)) {
+            LinearLayout testCard = cardLayout(card);
+            testCard.addView(sectionLabel("TEST SETTINGS"));
+            TextView testNote = new TextView(this);
+            testNote.setText("Change these between test runs instead of installing a new APK.");
+            testNote.setTextColor(Color.rgb(170, 170, 175));
+            testNote.setTextSize(12);
+            testCard.addView(testNote, matchWrap(dp(6)));
+            testCard.addView(choiceButton("Turnip mode", KEY_TURNIP_MODE, TURNIP_VALUES, TURNIP_LABELS), matchWrap(dp(10)));
+            testCard.addView(choiceButton("Exposure readback", KEY_READBACK, READBACK_VALUES, READBACK_LABELS),
+                    matchWrap(dp(8)));
+            right.addView(testCard, matchWrap(dp(14)));
+        }
         if (isNativeBuild(this)) {
             LinearLayout perfCard = cardLayout(card);
             perfCard.addView(sectionLabel("PERFORMANCE  \u00b7  NATIVE RENDERER"));

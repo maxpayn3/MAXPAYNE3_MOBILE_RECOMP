@@ -37,8 +37,9 @@ public class MP3Activity extends SDLActivity {
                 // Turnip without its tile-based fast path ("sysmem"): the tiled path ends in VK_ERROR_DEVICE_LOST
                 // (KGSL "Resource deadlock would occur") after a few minutes here, as it did in the CATONIX WWE 2K16
                 // port, where sysmem fixed it. args.txt "env:TU_DEBUG=..." still wins (applied below).
-                Os.setenv("TU_DEBUG", "sysmem", true);
-                Log.i(TAG, "custom GPU driver " + drv + ", TU_DEBUG=sysmem");
+                boolean tiled = "tiled".equals(LauncherActivity.pref(this, LauncherActivity.KEY_TURNIP_MODE, "sysmem"));
+                Os.setenv("TU_DEBUG", tiled ? "" : "sysmem", true);
+                Log.i(TAG, "custom GPU driver " + drv + (tiled ? ", Turnip tiled" : ", TU_DEBUG=sysmem"));
             }
             File dumpDir = new File(android.os.Environment.getExternalStorageDirectory(), "Download/MP3Mobile/logs/resolves");
             dumpDir.mkdirs();
@@ -144,7 +145,8 @@ public class MP3Activity extends SDLActivity {
         // auto-exposure needs the same frame's luminance: every delayed variant left 18-31% of frames black
         // (v0.8.0 / v0.8.1 videos). With the waits gone the phone's GPU still needed ~110 ms a frame, so the gain was
         // small (7 -> ~9 fps) anyway. "fast" stays available from args.txt for testing.
-        args.add("--gpu.xenos.readback_resolve=full");
+        args.add("--gpu.xenos.readback_resolve="
+                + ("fast".equals(LauncherActivity.pref(this, LauncherActivity.KEY_READBACK, "full")) ? "fast" : "full"));
         // Show frames even while new shaders are still compiling. Skipping them made the game look
         // frozen (black scene, stuck picture) at the first gameplay section.
         args.add("--gpu.vulkan.async_skip_incomplete_frames=false");
