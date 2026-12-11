@@ -1,0 +1,12 @@
+# Max Payne 3 for the ReXGlue 0.10 code generator (the native renderer build: ci/build_native.sh). Same game as
+# mp3rex/mp3_manifest.toml (the 0.13.1 classic build); 0.10 writes generated_k14/ and needs the tail-call targets
+# that 0.13 finds by itself (config/k14_functions.toml). Checked locally: 545 files, 0 analysis errors.
+[project]
+name = "mp3"
+sdk_version = "0.10.0"
+game_root = "game"
+
+[entrypoint]
+file_path = "game/default.xex"
+out_directory_path = "generated_k14"
+includes = ["config/k14_functions.toml"]

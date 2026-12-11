@@ -6,3 +6,4 @@ out/
 tools/
 logs/
 build-android/
+generated_k14/

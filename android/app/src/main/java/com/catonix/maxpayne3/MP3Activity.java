@@ -113,11 +113,15 @@ public class MP3Activity extends SDLActivity {
 
     @Override
     protected String[] getLibraries() {
+        // Native renderer build: SDL is inside the SDK runtime (librexruntime.so); the GPU plugin
+        // (librexgpu-xenos.so) is loaded by the runtime itself.
+        if (LauncherActivity.isNativeBuild(this)) return new String[] { "c++_shared", "rexruntime", "main" };
         return new String[] { "c++_shared", "SDL3", "main" };
     }
 
     @Override
     protected String[] getArguments() {
+        if (LauncherActivity.isNativeBuild(this)) return nativeArguments();
         File files = getExternalFilesDir(null);
         ArrayList<String> args = new ArrayList<>();
         args.add("--title.game_root=" + LauncherActivity.getGamePath(this));
@@ -141,6 +145,43 @@ public class MP3Activity extends SDLActivity {
         // Easy-to-edit test settings: Download/MP3Mobile/args.txt (one --setting=value per line).
         args.addAll(LauncherActivity.readExtraArgs(new File(android.os.Environment.getExternalStorageDirectory(), "Download/MP3Mobile")));
         Log.i(TAG, "arguments: " + args);
+        return args.toArray(new String[0]);
+    }
+
+    /**
+     * Native renderer build (ReXGlue 0.10 + WWE 2K14 SDK patches): flat --name=value settings. The game's defaults are
+     * in native/src/mp3_app.h; the PERFORMANCE card's choices are added here; args.txt lines come last and win.
+     */
+    private String[] nativeArguments() {
+        File files = getExternalFilesDir(null);
+        ArrayList<String> args = new ArrayList<>();
+        args.add("--game_data_root=" + LauncherActivity.getGamePath(this));
+        args.add("--user_data_root=" + files.getAbsolutePath());
+        File logDir = new File(android.os.Environment.getExternalStorageDirectory(), "Download/MP3Mobile/logs");
+        if (logDir.isDirectory() || logDir.mkdirs()) {
+            String stamp = new java.text.SimpleDateFormat("MMdd_HHmmss", java.util.Locale.US).format(new java.util.Date());
+            args.add("--log_file=" + new File(logDir, "mp3native_" + stamp + ".log").getAbsolutePath());
+        }
+        String renderer = LauncherActivity.pref(this, LauncherActivity.KEY_RENDERER, "native");
+        try { Os.setenv("MP3_RENDERER", renderer, true); } catch (Exception e) { Log.e(TAG, "setenv", e); }
+        boolean nat = !"classic".equals(renderer);
+        String res = LauncherActivity.pref(this, LauncherActivity.KEY_RES, "720");
+        // Below 720p the native renderer draws the scene smaller and the presenter scales it up.
+        if (nat && !"720".equals(res)) args.add("--gpu_native_truth_draw_height=" + res);
+        boolean sgsr = "sgsr".equals(LauncherActivity.pref(this, LauncherActivity.KEY_UPSCALER, "sgsr"));
+        args.add("--present_effect=" + (sgsr ? "sgsr" : "bilinear"));
+        if ("on".equals(LauncherActivity.pref(this, LauncherActivity.KEY_FRAMEGEN, "off"))) {
+            args.add("--present_frame_generation=true");
+        }
+        ArrayList<String> extra = new ArrayList<>(LauncherActivity.readExtraArgs(files));
+        extra.addAll(LauncherActivity.readExtraArgs(new File(android.os.Environment.getExternalStorageDirectory(), "Download/MP3Mobile")));
+        for (String a : extra) {
+            // Classic-build settings (--gpu.xenos.name=...) do not exist in this SDK: skipped, not passed.
+            String name = a.startsWith("--") ? a.substring(2).split("=", 2)[0] : a;
+            if (name.contains(".")) { Log.i(TAG, "args.txt: classic-build setting skipped: " + a); continue; }
+            args.add(a);
+        }
+        Log.i(TAG, "native renderer build, arguments: " + args);
         return args.toArray(new String[0]);
     }
 }

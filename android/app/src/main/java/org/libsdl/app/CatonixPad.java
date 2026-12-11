@@ -21,8 +21,18 @@ public final class CatonixPad {
             // A, B, X, Y, BACK, START, L3, R3, LB, RB, DPAD up/down/left/right
             int buttonMask = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 6) | (1 << 7)
                     | (1 << 8) | (1 << 9) | (1 << 10) | (1 << 11) | (1 << 12) | (1 << 13) | (1 << 14);
-            SDLControllerManager.nativeAddJoystick(DEVICE_ID, "CATONIX Touch Controller", "catonix-touch-pad",
-                    0, 0, buttonMask, 6, 0x003f, 0, false, false, false, false);
+            // SDL's Java differs between the classic build's SDL and the native build's (11 or 13 arguments):
+            // found by reflection so one source compiles with both.
+            java.lang.reflect.Method add = null;
+            for (java.lang.reflect.Method m : SDLControllerManager.class.getDeclaredMethods()) {
+                if (m.getName().equals("nativeAddJoystick")) { add = m; break; }
+            }
+            if (add == null) throw new NoSuchMethodException("nativeAddJoystick");
+            add.setAccessible(true);
+            Object[] common = {DEVICE_ID, "CATONIX Touch Controller", "catonix-touch-pad", 0, 0, buttonMask, 6, 0x003f, 0};
+            Object[] callArgs = new Object[add.getParameterCount()];
+            for (int i = 0; i < callArgs.length; i++) callArgs[i] = i < common.length ? common[i] : Boolean.FALSE;
+            add.invoke(null, callArgs);
             added = true;
             axis(AXIS_LT, -1f);
             axis(AXIS_RT, -1f);
@@ -39,11 +49,31 @@ public final class CatonixPad {
 
     public static boolean isAttached() { return added; }
 
+    private static java.lang.reflect.Method sPadDown, sPadUp;
+
+    private static java.lang.reflect.Method find(String name) throws NoSuchMethodException {
+        for (java.lang.reflect.Method m : SDLControllerManager.class.getDeclaredMethods()) {
+            if (m.getName().equals(name)) { m.setAccessible(true); return m; }
+        }
+        throw new NoSuchMethodException(name);
+    }
+
+    private static java.lang.reflect.Method padDown() throws NoSuchMethodException {
+        if (sPadDown == null) sPadDown = find("onNativePadDown");
+        return sPadDown;
+    }
+
+    private static java.lang.reflect.Method padUp() throws NoSuchMethodException {
+        if (sPadUp == null) sPadUp = find("onNativePadUp");
+        return sPadUp;
+    }
+
     public static void button(int keycode, boolean down) {
         if (!added) return;
         try {
-            if (down) SDLControllerManager.onNativePadDown(DEVICE_ID, keycode, 0);
-            else SDLControllerManager.onNativePadUp(DEVICE_ID, keycode, 0);
+            java.lang.reflect.Method m = down ? padDown() : padUp();
+            if (m.getParameterCount() == 3) m.invoke(null, DEVICE_ID, keycode, 0);
+            else m.invoke(null, DEVICE_ID, keycode);
         } catch (Throwable ignored) { }
     }
 

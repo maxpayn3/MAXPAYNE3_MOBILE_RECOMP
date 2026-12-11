@@ -50,6 +50,33 @@ public class LauncherActivity extends Activity {
         return ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_GAME, DEFAULT_GAME);
     }
 
+    /** The native renderer build (ci/build_native.sh) ships assets/sdk.txt = "k14". */
+    static boolean isNativeBuild(Context ctx) {
+        try (InputStream in = ctx.getAssets().open("sdk.txt")) {
+            byte[] b = new byte[16];
+            int n = in.read(b);
+            return n > 0 && new String(b, 0, n).trim().equals("k14");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // Performance settings of the native renderer build (PERFORMANCE card): key, values, labels, default.
+    static final String KEY_RENDERER = "perf_renderer", KEY_RES = "perf_resolution", KEY_UPSCALER = "perf_upscaler",
+            KEY_FRAMEGEN = "perf_framegen";
+    static final String[] RENDERER_VALUES = {"native", "native_plus", "classic"};
+    static final String[] RENDERER_LABELS = {"Native", "Native+ (fastest, least tested)", "Classic (emulated)"};
+    static final String[] RES_VALUES = {"720", "540", "480", "360"};
+    static final String[] RES_LABELS = {"720p (game's own)", "540p", "480p", "360p"};
+    static final String[] UPSCALER_VALUES = {"sgsr", "bilinear"};
+    static final String[] UPSCALER_LABELS = {"SGSR (sharp)", "Bilinear"};
+    static final String[] FRAMEGEN_VALUES = {"off", "on"};
+    static final String[] FRAMEGEN_LABELS = {"Off", "On (smoother, adds latency)"};
+
+    static String pref(Context ctx, String key, String def) {
+        return ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(key, def);
+    }
+
     /** Optional extra settings, one per line, from <app files>/args.txt (e.g. --gpu.vsync=false). */
     /** "env:NAME=VALUE" lines from <dir>/args.txt, returned as "NAME=VALUE". */
     static List<String> readEnvLines(File dir) {
@@ -173,6 +200,22 @@ public class LauncherActivity extends Activity {
         driverCard.addView(sysDriver, matchWrap(dp(8)));
         right.addView(driverCard, matchWrap(dp(0)));
 
+        if (isNativeBuild(this)) {
+            LinearLayout perfCard = cardLayout(card);
+            perfCard.addView(sectionLabel("PERFORMANCE  \u00b7  NATIVE RENDERER"));
+            TextView perfNote = new TextView(this);
+            perfNote.setText("Lower resolution = more FPS. The picture is scaled back up to the screen.");
+            perfNote.setTextColor(Color.rgb(170, 170, 175));
+            perfNote.setTextSize(12);
+            perfCard.addView(perfNote, matchWrap(dp(6)));
+            perfCard.addView(choiceButton("Renderer", KEY_RENDERER, RENDERER_VALUES, RENDERER_LABELS), matchWrap(dp(10)));
+            perfCard.addView(choiceButton("Resolution", KEY_RES, RES_VALUES, RES_LABELS), matchWrap(dp(8)));
+            perfCard.addView(choiceButton("Upscaler", KEY_UPSCALER, UPSCALER_VALUES, UPSCALER_LABELS), matchWrap(dp(8)));
+            perfCard.addView(choiceButton("Frame generation", KEY_FRAMEGEN, FRAMEGEN_VALUES, FRAMEGEN_LABELS),
+                    matchWrap(dp(8)));
+            right.addView(perfCard, matchWrap(dp(14)));
+        }
+
         LinearLayout supportCard = cardLayout(card);
         supportCard.addView(sectionLabel("SUPPORT"));
         Button share = styledButton("ZIP + SHARE LOGS", Color.rgb(44, 44, 50), Color.WHITE, 13);
@@ -193,6 +236,26 @@ public class LauncherActivity extends Activity {
         sv.setFillViewport(true);
         sv.addView(outer);
         setContentView(sv);
+    }
+
+    /** A button that steps through a setting's choices on each tap and saves the choice. */
+    private Button choiceButton(String name, String key, String[] values, String[] labels) {
+        Button b = styledButton("", Color.rgb(44, 44, 50), Color.WHITE, 13);
+        b.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+        Runnable show = () -> {
+            String v = pref(this, key, values[0]);
+            int i = java.util.Arrays.asList(values).indexOf(v);
+            b.setText(name + ":   " + labels[Math.max(i, 0)]);
+        };
+        show.run();
+        b.setOnClickListener(v -> {
+            String cur = pref(this, key, values[0]);
+            int i = java.util.Arrays.asList(values).indexOf(cur);
+            String next = values[(Math.max(i, 0) + 1) % values.length];
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(key, next).apply();
+            show.run();
+        });
+        return b;
     }
 
     private int dp(int v) {

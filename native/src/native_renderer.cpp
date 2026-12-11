@@ -1,0 +1,170 @@
+// MAX PAYNE 3 MOBILE (CATONIX) - renderer profiles for the native renderer build (ReXGlue 0.10 + the WWE 2K14 port's
+// SDK patches). See native_renderer.h.
+//
+// The lists come from the CATONIX WWE 2K16 port (src/native_renderer.cpp), which took them from the WWE 2K14 port
+// (src/gfx_settings.h and wwe2k14_app.h, Jarrod Feng, BSD-3) minus that game's own settings. Every setting here is
+// SDK-side: it works on the Xbox 360 GPU command stream, not on one game.
+//
+// Max Payne 3 specifics:
+//  - Auto-exposure reads the luminance resolves back on the CPU every frame. readback_resolve=full (set in
+//    mp3_app.h) keeps that exact; the batched readback below only groups the larger copies.
+//  - The settings that skip a resolve's write-back to guest memory are only in "native_plus": the game's CPU may read
+//    some of those pictures, so "native" (the default) keeps every write-back.
+
+#include "native_renderer.h"
+
+#include <cstdlib>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <rex/cvar.h>
+#include <rex/logging.h>
+
+namespace mp3::native_renderer {
+namespace {
+
+using Flag = std::pair<const char*, const char*>;
+
+// Phone basics, every profile (2K14 Android, Sessions 63-74).
+const std::vector<Flag> kPhone = {
+    // Mali and PowerVR drivers lack these; nothing in a boot or a match needs them (2K14 Session 73 / 95).
+    {"vulkan_require_vertex_pipeline_stores_and_atomics", "false"},
+    {"vulkan_require_fill_mode_non_solid", "false"},
+    {"vulkan_require_geometry_shader", "false"},
+    // Separate submit thread + submit before fence waits: 39.7 -> 47.7 fps in a 2K14 match (Session 63).
+    {"vulkan_async_submit", "true"},
+    {"vulkan_submit_on_wait", "true"},
+    {"vulkan_deferred_descriptor_writes", "true"},
+    {"gpu_wait_reg_mem_spin", "true"},
+    // Resolve readbacks batched, small one-off copies still exact (Session 74).
+    {"readback_resolve_batch", "true"},
+    {"readback_resolve_batch_min_bytes", "16385"},
+    // Adreno keeps no shader cache of its own: the SDK's VkPipelineCache on disk.
+    {"vulkan_disk_pipeline_cache", "true"},
+    // The game sets the "invalid" type on many texture fetch constants (as 2K14 does): unset, the SDK skips those
+    // textures and logs 500-1100 warnings a second on the GPU command thread.
+    {"gpu_allow_invalid_fetch_constants", "true"},
+    // The 2K14 port's vertex residency cache skips re-uploading vertex ranges it believes unchanged. On 2K16 that
+    // left wrestlers' skin stretched into spikes in close-ups (phone test G, 2026-11-21: much better with it off).
+    {"vulkan_vertex_residency_cache_off", "true"},
+};
+
+// The native renderer: the scene drawn by the SDK's own renderer with the game's shaders (no EDRAM emulation), on the
+// host render-target path (phones have no fragment shader interlock).
+const std::vector<Flag> kNative = {
+    {"gpu_native", "2"},
+    // The D3D library's GPR-flush point draws (24 one-vertex draws) are the only MSAA draws of a 2K16 match: drawn,
+    // every frame falls back to the emulated path (21 fps); skipped, the match is truth frames (38-40 fps). Tests r3
+    // and test D, 2026-11-21. (Not the cause of the skin spikes.)
+    {"gpu_native_half2_skip_gpr_draws", "true"},
+    {"gpu_native_truth", "true"},
+    {"gpu_native_truth_host_rt", "true"},
+    {"gpu_fast_clear", "true"},
+    {"gpu_native_half2", "2"},
+    {"gpu_native_lean_draws", "true"},
+    {"gpu_native_lean_benign_writes", "true"},
+    {"gpu_native_gpu_timers", "false"},
+    {"vulkan_merge_adjacent_barriers", "true"},
+    {"gpu_native_truth_batch_resolves", "true"},
+    {"gpu_native_truth_batch_rename", "true"},
+    {"gpu_native_truth_batch_fills", "true"},
+    {"gpu_native_truth_lazy_pass_deps", "true"},
+    {"gpu_native_truth_lazy_pass_style", "1"},
+    {"gpu_native_truth_rename_depth", "true"},
+    {"gpu_native_truth_pass_dont_care", "true"},
+    {"gpu_native_truth_skip_restores", "true"},
+    {"gpu_native_truth_fill_rename_check", "true"},
+    {"vulkan_uniform_pool_device_local", "true"},
+    {"vulkan_device_local_upload_min_heap_mb", "128"},
+};
+
+// Model-data shortcuts, off by default since the 2026-11-21 phone tests: with them on, near-camera models (the ring
+// post, a wrestler's arm) came out as stretched spikes in NATIVE and NATIVE+ alike, at 480p and 720p. Each is a 2K14
+// measurement that never met 2K16's data: trusting geometry pages (2K16 may rewrite vertex data the trust then misses),
+// baking vertex endianness (the GPR-flush draw skip is in kNative: it is what makes match frames truth frames). MP3_NATIVE_SHORTCUTS=1
+// turns them back on for testing (measured on WWE 2K16, unmeasured on Max Payne 3).
+const std::vector<Flag> kShortcuts = {
+    {"gpu_native_trust_geometry_pages", "true"},
+    {"gpu_native_vertex_endian_spec", "true"},
+};
+
+// More speed, less margin: resolves only a texture reads skip their write-back, textures load straight into their
+// storage, shader specialisations. Try it after "native" is right.
+const std::vector<Flag> kNativePlus = {
+    {"gpu_native_truth_skip_writeback", "true"},
+    {"gpu_native_truth_skip_writeback_scaled", "true"},
+    {"gpu_native_truth_skip_repeat_resolves", "true"},
+    {"gpu_native_truth_drop_dead_resolves", "1"},
+    {"gpu_native_truth_direct_resolve_scaled", "true"},
+    {"gpu_native_truth_direct_resolve_scaled_full", "true"},
+    {"gpu_native_truth_direct_resolve_scaled_texture", "true"},
+    {"gpu_native_truth_direct_resolve_scaled_full_texture", "true"},
+    {"gpu_native_truth_direct_resolve_scaled_small", "true"},
+    {"gpu_native_truth_direct_resolve_full_1x", "true"},
+    {"gpu_native_truth_direct_resolve_depth", "true"},
+    {"gpu_native_truth_fill_direct", "true"},
+    {"gpu_native_truth_fill_direct_small", "true"},
+    {"gpu_native_truth_fill_direct_depth", "true"},
+    {"gpu_native_truth_defer_dest_use", "true"},
+    {"gpu_native_truth_defer_dest_use_scaled", "true"},
+    {"gpu_native_truth_texture_fill_scaled", "true"},
+    {"gpu_native_truth_texture_fill_scaled_kinds", "32"},
+    {"vulkan_texture_load_direct_unscaled", "true"},
+    {"vulkan_texture_load_direct_unscaled_any_page", "true"},
+    {"vulkan_texture_native_storage_small", "true"},
+    {"vulkan_texture_sample_written_early", "true"},
+    {"gpu_native_ps_texture_spec", "true"},
+    {"gpu_native_ps_mul_mode", "2"},
+    {"gpu_native_ps_implicit_lod", "true"},
+    {"gpu_native_ps_epilogue_spec", "true"},
+    {"gpu_native_vs_mul_mode", "1"},
+    {"gpu_native_vs_mul_fetch_finite", "true"},
+    {"gpu_native_fma", "3"},
+};
+
+// A value from the launcher's extra arguments (args.txt or the command line) wins: only settings still at default are
+// set.
+int Apply(const std::vector<Flag>& flags) {
+  int set = 0;
+  for (const auto& [name, value] : flags) {
+    if (rex::cvar::GetFlagSource(name) != rex::cvar::Source::kDefault || rex::cvar::HasNonDefaultValue(name)) continue;
+    if (rex::cvar::SetFlagByName(name, value)) {
+      ++set;
+    } else {
+      REXLOG_WARN("[mp3-renderer] {} is not a setting of this SDK", name);
+    }
+  }
+  return set;
+}
+
+}  // namespace
+
+std::string_view Profile() {
+  const char* v = std::getenv("MP3_RENDERER");
+  const std::string_view p = v ? v : "";
+  if (p == "classic" || p == "native_plus") return p;
+  return "native";  // the native renderer build defaults to it
+}
+
+void Apply() {
+  const std::string_view profile = Profile();
+  int set = 0;
+#if defined(__ANDROID__)
+  set += Apply(kPhone);
+#endif
+  if (profile == "native" || profile == "native_plus") set += Apply(kNative);
+  if (profile == "native_plus") set += Apply(kNativePlus);
+  const char* shortcuts = std::getenv("MP3_NATIVE_SHORTCUTS");
+  const bool with_shortcuts = shortcuts && shortcuts[0] == '1' && profile != "classic";
+  if (with_shortcuts) set += Apply(kShortcuts);
+  REXLOG_INFO("[mp3-renderer] profile {}{}: {} settings applied; gpu_native={} truth={} host_rt={} draw_height={} "
+              "present={} frame_generation={}",
+              profile, with_shortcuts ? " + model shortcuts" : "", set, rex::cvar::GetFlagByName("gpu_native"),
+              rex::cvar::GetFlagByName("gpu_native_truth"), rex::cvar::GetFlagByName("gpu_native_truth_host_rt"),
+              rex::cvar::GetFlagByName("gpu_native_truth_draw_height"), rex::cvar::GetFlagByName("present_effect"),
+              rex::cvar::GetFlagByName("present_frame_generation"));
+}
+
+}  // namespace mp3::native_renderer

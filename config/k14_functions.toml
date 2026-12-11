@@ -1,0 +1,9 @@
+# Max Payne 3 for the ReXGlue 0.10 code generator: entry points reached only by a `b` tail call (no .pdata entry).
+# Found by the first 0.10 codegen run (0.13 discovers these by itself). Sizes left to the scanner.
+[functions]
+0x82886CC8 = { name = "mp3_tail_82886CC8" }   # b from 0x82686580
+0x821F4AC8 = { name = "mp3_tail_821F4AC8" }   # b from 0x8269D4D0
+0x82E45660 = { name = "mp3_tail_82E45660" }   # b from 0x82E42068
+0x828C1728 = { name = "mp3_tail_828C1728" }   # b from 0x82497250
+0x82A360E8 = { name = "mp3_tail_82A360E8" }   # b from 0x82828D34
+0x82E45670 = { name = "mp3_tail_82E45670" }   # b from 0x82E42F88

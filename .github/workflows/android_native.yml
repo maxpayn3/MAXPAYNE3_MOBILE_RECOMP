@@ -1,0 +1,97 @@
+name: Android APK (native renderer)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    steps:
+      - name: Use the big /mnt disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          sudo mkdir -p /mnt/mp3/tools && sudo chown -R $USER /mnt/mp3
+          df -h / /mnt
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Game executable (private repo)
+        uses: actions/checkout@v4
+        with:
+          repository: maxpayn3/MP3_GAMEFILES
+          token: ${{ secrets.GAMEFILES_TOKEN }}
+          path: gamefiles
+
+      - name: Prepare
+        run: |
+          mkdir -p game
+          cp gamefiles/default.xex game/default.xex
+          rm -rf gamefiles
+          ln -sfn /mnt/mp3/tools tools
+          sha1sum game/default.xex
+
+      - name: Cache NDK + Gradle + Android SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            /mnt/mp3/tools/android-ndk-r29
+            /mnt/mp3/tools/gradle-8.12
+            /mnt/mp3/tools/android-sdk
+          key: tools-ndk-r29-gradle-8.12-sdk35
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-deps-${{ hashFiles('android/**/*.gradle') }}
+          restore-keys: gradle-deps-
+
+      - name: Cache native SDK (source, host code generator, Android install)
+        uses: actions/cache@v4
+        with:
+          path: |
+            /mnt/mp3/tools/rexglue-k14
+            /mnt/mp3/tools/wwe2k14-recomp
+            /mnt/mp3/tools/k14-android-sdk
+          key: k14-sdk-c94f5eb-3cb801e-${{ hashFiles('patches/k14-sdk/*.patch') }}-v1
+
+      - name: Cache generated code
+        uses: actions/cache@v4
+        with:
+          path: generated_k14
+          key: k14-gen-${{ hashFiles('mp3_k14_manifest.toml', 'config/k14_functions.toml', 'patches/k14-sdk/*.patch') }}-v1
+
+      - name: Cache compiler output (ccache)
+        uses: actions/cache@v4
+        with:
+          path: /mnt/mp3/ccache-native
+          key: ccache-native-${{ hashFiles('patches/k14-sdk/*.patch', 'native/**') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-native-${{ hashFiles('patches/k14-sdk/*.patch', 'native/**') }}-
+            ccache-native-
+
+      - name: Build
+        run: bash ci/build_native.sh
+        env:
+          MP3_KEYSTORE_B64: ${{ secrets.MP3_KEYSTORE_B64 }}
+          MP3_KEYSTORE_PASSWORD: ${{ secrets.MP3_KEYSTORE_PASSWORD }}
+
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MaxPayne3Mobile-native
+          path: out/MaxPayne3Mobile-native.apk
+          retention-days: 14
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-native
+          path: logs/
+          retention-days: 14
