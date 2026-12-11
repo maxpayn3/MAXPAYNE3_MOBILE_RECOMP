@@ -752,7 +752,7 @@ index eab5887..55a2e57 100644
        case gpu::Surface::kTypeIndexXCBWindow: {
          auto& xcb_window_surface = static_cast<const gpu::NativeSurface&>(new_surface);
 diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator.cpp b/src/gpu/xenos/pipeline/shader/spirv_translator.cpp
-index 8ae852d..a07c5f3 100644
+index 8ae852d..44acb1f 100644
 --- a/src/gpu/xenos/pipeline/shader/spirv_translator.cpp
 +++ b/src/gpu/xenos/pipeline/shader/spirv_translator.cpp
 @@ -1,3 +1,4 @@
@@ -796,6 +796,18 @@ index 8ae852d..a07c5f3 100644
        {"texture_swizzled_signs", offsetof(SystemConstants, texture_swizzled_signs),
         type_uint4_array_2},
        {"texture_swizzles", offsetof(SystemConstants, texture_swizzles), type_uint4_array_4},
+@@ -2917,7 +2924,10 @@ void SPIRVShaderTranslator::StartFragmentShaderInMain() {
+     }
+     param_gen_x = builder_->CreateUnaryBuiltinCall(type_float, ext_inst_glsl_std_450_,
+                                                    GLSLstd450FAbs, param_gen_x);
+-    if (!modification.pixel.param_gen_point) {
++    // REX_PARAMGEN_SIMPLE=1 (Android diagnostics): skip the front-facing sign encoding of the
++    // X coordinate, to test whether the Qualcomm driver mishandles it.
++    static const bool paramgen_simple = std::getenv("REX_PARAMGEN_SIMPLE") != nullptr;
++    if (!modification.pixel.param_gen_point && !paramgen_simple) {
+       REX_ASSERT(input_front_facing_ != spv::NoResult);
+       param_gen_x = builder_->createTriOp(
+           spv::OpSelect, type_float,
 diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator.h b/src/gpu/xenos/pipeline/shader/spirv_translator.h
 index 6a215ec..ac657b3 100644
 --- a/src/gpu/xenos/pipeline/shader/spirv_translator.h
