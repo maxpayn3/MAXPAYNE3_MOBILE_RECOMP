@@ -175,7 +175,11 @@ for l in "${LIST[@]}"; do
   "$LLVM/llvm-strip" --strip-unneeded -o "$LIBS_DIR/$name" "$l"
   echo "  $name ($(du -h "$LIBS_DIR/$name" | cut -f1))  needs: $("$LLVM/llvm-readelf" -d "$l" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
 done
-"$LLVM/llvm-nm" -D --defined-only "$SDK_INSTALL/lib/librexruntime.so" | grep -q " JNI_OnLoad$" && echo "librexruntime.so exports JNI_OnLoad (SDL)"
+# (here-strings, not pipes into grep -q: with pipefail an early grep exit fails the pipeline and hides the line)
+RT_SYMS=$("$LLVM/llvm-nm" -D --defined-only "$SDK_INSTALL/lib/librexruntime.so" | awk '{print $NF}')
+MAIN_SYMS=$("$LLVM/llvm-nm" -D --defined-only "$MAIN" | awk '{print $NF}')
+grep -qx JNI_OnLoad <<<"$RT_SYMS" && echo "librexruntime.so exports JNI_OnLoad (SDL)" || echo "WARNING: librexruntime.so does not export JNI_OnLoad"
+grep -qx SDL_main <<<"$MAIN_SYMS" && echo "libmain.so exports SDL_main" || echo "WARNING: libmain.so does not export SDL_main"
 # SDL's Java must match the SDL inside librexruntime.so: from the 0.10 SDK.
 APP=android/app
 rm -rf $APP/sdljava && mkdir -p $APP/sdljava/org/libsdl/app
