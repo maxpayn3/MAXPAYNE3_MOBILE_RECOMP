@@ -34,7 +34,11 @@ public class MP3Activity extends SDLActivity {
                 Os.setenv("REX_VK_DRIVER_DIR", LauncherActivity.driverDir(this).getAbsolutePath() + "/", true);
                 Os.setenv("REX_VK_DRIVER", drv, true);
                 Os.setenv("REX_VK_HOOK_DIR", getApplicationInfo().nativeLibraryDir + "/", true);
-                Log.i(TAG, "custom GPU driver " + drv);
+                // Turnip without its tile-based fast path ("sysmem"): the tiled path ends in VK_ERROR_DEVICE_LOST
+                // (KGSL "Resource deadlock would occur") after a few minutes here, as it did in the CATONIX WWE 2K16
+                // port, where sysmem fixed it. args.txt "env:TU_DEBUG=..." still wins (applied below).
+                Os.setenv("TU_DEBUG", "sysmem", true);
+                Log.i(TAG, "custom GPU driver " + drv + ", TU_DEBUG=sysmem");
             }
             File dumpDir = new File(android.os.Environment.getExternalStorageDirectory(), "Download/MP3Mobile/logs/resolves");
             dumpDir.mkdirs();

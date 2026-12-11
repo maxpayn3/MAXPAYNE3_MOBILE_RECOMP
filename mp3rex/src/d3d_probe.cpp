@@ -86,7 +86,7 @@ uint32_t LoadBE32(const uint8_t* base, uint32_t address) {
 // stride) is dumped with its inline vertices (83029838) and the device's fetch-constant shadow (dev+0x480, 32 x 6
 // dwords). Reads go through process_vm_readv, so an address that is not mapped returns an error instead of crashing.
 constexpr uint32_t kSetVertexShader = 0x83031690u, kSetPixelShader = 0x83031898u, kSetTexture = 0x83036A00u,
-                   kEndVertices = 0x83029838u;
+                   kEndVertices = 0x83029838u, kShaderUpload = 0x8303CA38u;
 std::mutex g_obj_mutex;
 std::string g_obj_text;
 std::vector<uint32_t> g_obj_seen;
@@ -301,7 +301,8 @@ void Hit(uint32_t index, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uin
         g_capture.store(0, std::memory_order_release);
       }).detach();
     }
-  } else if (g_capture.load(std::memory_order_relaxed) == 2 && (lr < kRegionLo || lr >= kRegionHi)) {
+  } else if (g_capture.load(std::memory_order_relaxed) == 2 &&
+             (lr < kRegionLo || lr >= kRegionHi || address == kShaderUpload)) {
     const uint32_t i = g_event_count.fetch_add(1, std::memory_order_relaxed);
     if (i < kMaxEvents) {
       Event& e = g_events[i];
@@ -317,12 +318,15 @@ void Hit(uint32_t index, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uin
     }
     // Stage 3a dumps.
     if (address == kSetVertexShader || address == kSetPixelShader || address == kSetTexture || address == kDraw ||
-        address == kEndVertices) {
+        address == kEndVertices || address == kShaderUpload) {
       std::lock_guard<std::mutex> lock(g_obj_mutex);
       if (g_obj_text.size() < 8u * 1024 * 1024) {
         if (address == kSetVertexShader) DumpObject("vertex_shader", r4, base);
         else if (address == kSetPixelShader) DumpObject("pixel_shader", r4, base);
         else if (address == kSetTexture) DumpObject("texture", r5, base);
+        // 8303CA38 (runtime-internal, called once per shader change with the command buffer pointer in r4): its
+        // r3 / r5 objects are the likely microcode source (the shader objects' own address fields read as zeros).
+        else if (address == kShaderUpload) { DumpObject("upload_r3", r3, base); DumpObject("upload_r5", r5, base); }
         else if (address == kDraw) {
           g_pending_prim = r4; g_pending_count = r5; g_pending_stride = r6;
           if (g_vertex_draws < 400 && r3 >= 0x40000000u && r3 < 0x50000000u) {
