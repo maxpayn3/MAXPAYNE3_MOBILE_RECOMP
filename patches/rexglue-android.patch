@@ -17891,7 +17891,7 @@ index 5296869..76bb1c0 100644
 +    0x0004003D, 0x0000000B, 0x00000038, 0x00000010, 0x000200FE, 0x00000038, 0x00010038,
  };
 diff --git a/src/gpu/xenos/vulkan/command_processor.cpp b/src/gpu/xenos/vulkan/command_processor.cpp
-index b71d83f..ebfbab3 100644
+index b71d83f..bb006c1 100644
 --- a/src/gpu/xenos/vulkan/command_processor.cpp
 +++ b/src/gpu/xenos/vulkan/command_processor.cpp
 @@ -1,3 +1,8 @@
@@ -17911,7 +17911,7 @@ index b71d83f..ebfbab3 100644
  #include <span>
  #include <string>
  #include <string_view>
-@@ -53,6 +59,14 @@
+@@ -53,6 +59,20 @@
  
  static_assert(GLSLANG_VERSION_MAJOR == 11);
  
@@ -17921,12 +17921,18 @@ index b71d83f..ebfbab3 100644
 +// MP3 Android diagnostics: one-frame draw log (REX_DBG_FRAMELOG=<seconds after gameplay>).
 +// 0 idle, 1 armed, 2 logging the current frame, 3 done. Read by the render target cache too.
 +std::atomic<int> g_mp3_framelog{0};
++// All per-draw diagnostics run only with env REX_DIAG=1 (set via args.txt), so normal play pays
++// nothing for them.
++bool RexDiagEnabled() {
++  static const bool enabled = std::getenv("REX_DIAG") != nullptr;
++  return enabled;
++}
 +std::atomic<int> g_mp3_framelog_lines{0};
 +
  namespace rex::gpu::vulkan {
  
  namespace {
-@@ -2135,6 +2149,33 @@ void VulkanCommandProcessor::OnGammaRampPWLValueWritten() {
+@@ -2135,6 +2155,33 @@ void VulkanCommandProcessor::OnGammaRampPWLValueWritten() {
  void VulkanCommandProcessor::IssueSwap([[maybe_unused]] u32 frontbuffer_ptr, u32 frontbuffer_width,
                                         u32 frontbuffer_height) {
    REX_PROFILE_SCOPE("gpu");
@@ -17960,7 +17966,7 @@ index b71d83f..ebfbab3 100644
    vertex_buffers_in_sync_[0] = 0;
    vertex_buffers_in_sync_[1] = 0;
  
-@@ -3416,7 +3457,22 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3416,7 +3463,22 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
  
    const xenos::RegisterFile& regs = *register_file_;
    (void)index_buffer_info;
@@ -17968,7 +17974,7 @@ index b71d83f..ebfbab3 100644
 +  static std::atomic<u64> diag_draws{0}, diag_done{0}, diag_fail{0}, diag_placeholder{0};
 +  static std::atomic<i64> diag_last_ms{0};
 +  diag_draws.fetch_add(1, std::memory_order_relaxed);
-+  {
++  if (RexDiagEnabled()) {
 +    i64 now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
 +                     std::chrono::steady_clock::now().time_since_epoch())
 +                     .count();
@@ -17983,13 +17989,13 @@ index b71d83f..ebfbab3 100644
      auto vgt_draw_initiator = regs.Get<xenos::reg::VGT_DRAW_INITIATOR>();
      REXGPU_FAIL(
          false,
-@@ -3630,6 +3686,124 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3630,6 +3692,124 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
      return draw_fail("render_target_update");
    }
  
 +  // MP3 Android diagnostics: draws per (color 0 format, MSAA, depth format).
 +  static std::atomic<u32> diag_hist[17][3][3] = {};
-+  {
++  if (RexDiagEnabled()) {
 +    auto rpk = render_target_cache_->GetLastUpdateRenderPassKey();
 +    u32 f = ((rpk.depth_and_color_used >> 1) & 1) ? static_cast<u32>(rpk.color_0_view_format) : 16;
 +    u32 m = std::min<u32>(static_cast<u32>(rpk.msaa_samples), 2);
@@ -18044,7 +18050,7 @@ index b71d83f..ebfbab3 100644
 +  }
 +  // MP3 Android diagnostics: textures each distinct pixel shader reads during gameplay, with
 +  // the render target it draws into, to find which pass loses the G-buffer colour.
-+  {
++  if (RexDiagEnabled()) {
 +    long long ingame = g_diag_ingame_ms.load();
 +    static std::atomic<int> tex_logs{0};
 +    if (ingame && pixel_shader && tex_logs.load(std::memory_order_relaxed) < 120) {
@@ -18108,7 +18114,7 @@ index b71d83f..ebfbab3 100644
    // The pipeline needs the render target cache render pass and translates the shaders.
    VkPipeline pipeline;
    void* pipeline_handle = nullptr;
-@@ -3646,6 +3820,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3646,6 +3826,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
                                                  &pipeline_is_placeholder);
    if (GetXenosSettings().async_shader_compilation.Get() && pipeline_is_placeholder) {
      frame_used_async_placeholder_pipeline_ = true;
@@ -18116,11 +18122,11 @@ index b71d83f..ebfbab3 100644
      return true;
    }
    if (pipeline == VK_NULL_HANDLE || pipeline_layout_provider == nullptr) {
-@@ -3698,6 +3873,83 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3698,6 +3879,83 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
        host_render_targets_used && render_target_cache_->IsDepthFloat24ConvertedInPixelShader(),
        host_render_targets_used, pixel_shader && pixel_shader->IsDepthWritten(), viewport_info);
  
-+  {
++  if (RexDiagEnabled()) {
 +    // MP3 Android diagnostics: sample viewport/scissor state of depth-tested 3D passes.
 +    static std::atomic<i64> vp_last_ms{0};
 +    static std::atomic<int> vp_samples{0};
@@ -18200,7 +18206,7 @@ index b71d83f..ebfbab3 100644
    UpdateDynamicState(viewport_info, primitive_polygonal, normalized_depth_control);
  
    auto vgt_draw_initiator = regs.Get<xenos::reg::VGT_DRAW_INITIATOR>();
-@@ -3911,6 +4163,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
+@@ -3911,6 +4169,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
      }
    }
  
@@ -18208,7 +18214,27 @@ index b71d83f..ebfbab3 100644
    return true;
  }
  
-@@ -4420,6 +4673,99 @@ bool VulkanCommandProcessor::IssueCopyReadbackResolvePath() {
+@@ -4161,6 +4420,19 @@ bool VulkanCommandProcessor::IssueCopyReadbackResolvePath() {
+   if (readback_mode == ReadbackResolveMode::kDisabled) {
+     return true;
+   }
++  // Max Payne 3 Android performance: the CPU only reads back small resolves (the auto-exposure
++  // luminance chain). Copying every full-screen resolve back to guest memory, and waiting for it,
++  // stalled the GPU many times per frame. Only resolves up to REX_READBACK_MAX_BYTES (default
++  // 64 KiB) are read back; REX_READBACK_MAX_BYTES=0 reads back everything as before.
++  {
++    static const u32 readback_max_bytes = [] {
++      const char* v = std::getenv("REX_READBACK_MAX_BYTES");
++      return v ? u32(std::strtoul(v, nullptr, 10)) : u32(65536);
++    }();
++    if (readback_max_bytes && written_length > readback_max_bytes) {
++      return true;
++    }
++  }
+ 
+   auto acquire_readback_slot = [&](ReadbackBuffer& readback, u32 index, u32 size) -> bool {
+     if (readback.buffers[index] != VK_NULL_HANDLE && size <= readback.sizes[index] &&
+@@ -4420,6 +4692,99 @@ bool VulkanCommandProcessor::IssueCopyReadbackResolvePath() {
      u8* destination = GetPhysicalForWrite(physical_memory_, written_address, written_length);
      if (destination) {
        std::memcpy(destination, readback.mapped_data[read_index], written_length);
@@ -18308,7 +18334,7 @@ index b71d83f..ebfbab3 100644
      }
    }
  
-@@ -6211,12 +6557,35 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
+@@ -6211,12 +6576,35 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
      }
    }
    size_t pixel_texture_image_info_offset = descriptor_write_image_info_.size();
@@ -18537,7 +18563,7 @@ index c052436..9520b53 100644
    VkShaderModule depth_float24_round_fragment_shader_ = VK_NULL_HANDLE;
  
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.cpp b/src/gpu/xenos/vulkan/render_target_cache.cpp
-index fc283ce..d479acc 100644
+index fc283ce..681873a 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.cpp
 +++ b/src/gpu/xenos/vulkan/render_target_cache.cpp
 @@ -1,3 +1,5 @@
@@ -18546,15 +18572,16 @@ index fc283ce..d479acc 100644
  /**
   ******************************************************************************
   * Xenia : Xbox 360 Emulator Research Project                                 *
-@@ -41,6 +43,7 @@
+@@ -41,6 +43,8 @@
  #include <rex/bit.h>
  #include "gpu/xenos/host/vulkan/vulkan_objects.h"
  
 +extern std::atomic<int> g_mp3_framelog;
++bool RexDiagEnabled();
  namespace rex::gpu::vulkan {
  
  namespace shaders {
-@@ -197,6 +200,37 @@ bool VulkanRenderTargetCache::Initialize(u32 shared_memory_binding_count) {
+@@ -197,6 +201,37 @@ bool VulkanRenderTargetCache::Initialize(u32 shared_memory_binding_count) {
        path_ = Path::kHostRenderTargets;
      }
    }
@@ -18592,7 +18619,7 @@ index fc283ce..d479acc 100644
  
    constexpr VkFormatFeatureFlags kUsedDepthFormatFeatures =
        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT;
-@@ -1046,6 +1080,16 @@ void VulkanRenderTargetCache::EndSubmission() {
+@@ -1046,6 +1081,16 @@ void VulkanRenderTargetCache::EndSubmission() {
  bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemory& shared_memory,
                                        VulkanTextureCache& texture_cache, u32& written_address_out,
                                        u32& written_length_out) {
@@ -18609,11 +18636,11 @@ index fc283ce..d479acc 100644
    written_address_out = 0;
    written_length_out = 0;
  
-@@ -1059,6 +1103,49 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
+@@ -1059,6 +1104,49 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
      return false;
    }
  
-+  {
++  if (RexDiagEnabled()) {
 +    // MP3 Android diagnostics: report each distinct kind of resolve once (source, destination,
 +    // copy shader, whether anything gets written).
 +    static std::mutex diag_mutex;

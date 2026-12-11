@@ -83,80 +83,165 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(48, 36, 48, 36);
-        root.setBackgroundColor(Color.rgb(12, 12, 12));
+        final int bg = Color.rgb(10, 10, 12);
+        final int card = Color.rgb(24, 24, 28);
+        final int accent = Color.rgb(196, 30, 36);
+
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.HORIZONTAL);
+        outer.setPadding(dp(28), dp(20), dp(28), dp(20));
+        outer.setBackgroundColor(bg);
+
+        // Left column: title, game folder, status, PLAY.
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setPadding(0, 0, dp(16), 0);
 
         TextView title = new TextView(this);
         title.setText("MAX PAYNE 3");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(30);
+        title.setTextSize(34);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(title);
+        title.setLetterSpacing(0.08f);
+        left.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("Android port by CATONIX  ·  build " + BuildConfigVersion());
-        sub.setTextColor(Color.rgb(200, 40, 40));
-        sub.setTextSize(14);
-        root.addView(sub);
+        sub.setText("ANDROID PORT BY CATONIX   \u00b7   BUILD " + BuildConfigVersion());
+        sub.setTextColor(accent);
+        sub.setTextSize(12);
+        sub.setLetterSpacing(0.12f);
+        sub.setTypeface(Typeface.DEFAULT_BOLD);
+        left.addView(sub);
 
+        LinearLayout folderCard = cardLayout(card);
         TextView label = new TextView(this);
-        label.setText("\nGame folder (extracted Disc 1, must contain default.xex):");
-        label.setTextColor(Color.LTGRAY);
-        root.addView(label);
-
+        label.setText("GAME FOLDER  (extracted Disc 1, contains default.xex)");
+        label.setTextColor(Color.rgb(150, 150, 155));
+        label.setTextSize(11);
+        label.setLetterSpacing(0.06f);
+        folderCard.addView(label);
         pathEdit = new EditText(this);
         pathEdit.setText(getGamePath(this));
         pathEdit.setTextColor(Color.WHITE);
+        pathEdit.setTextSize(14);
         pathEdit.setSingleLine(true);
-        root.addView(pathEdit);
+        pathEdit.setBackground(rounded(Color.rgb(36, 36, 42), dp(8)));
+        pathEdit.setPadding(dp(12), dp(10), dp(12), dp(10));
+        folderCard.addView(pathEdit, matchWrap(dp(8)));
+        left.addView(folderCard, matchWrap(dp(16)));
 
         status = new TextView(this);
-        status.setTextColor(Color.WHITE);
-        status.setPadding(0, 24, 0, 24);
-        root.addView(status);
+        status.setTextColor(Color.rgb(220, 220, 225));
+        status.setTextSize(13);
+        status.setPadding(dp(2), dp(12), dp(2), dp(4));
+        left.addView(status);
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        Button perm = new Button(this);
-        perm.setText("Allow storage access");
-        perm.setOnClickListener(v -> requestStorage());
-        row.addView(perm);
-        playButton = new Button(this);
-        playButton.setText("PLAY");
+        playButton = styledButton("PLAY", accent, Color.WHITE, 22);
         playButton.setOnClickListener(v -> play());
-        row.addView(playButton);
-        root.addView(row);
+        LinearLayout.LayoutParams playLp = matchWrap(dp(10));
+        playLp.height = dp(72);
+        left.addView(playButton, playLp);
 
-        Button share = new Button(this);
-        share.setText("ZIP + SHARE LOGS");
-        share.setOnClickListener(v -> shareLogs());
-        root.addView(share);
+        Button perm = styledButton("ALLOW STORAGE ACCESS", Color.rgb(44, 44, 50), Color.WHITE, 13);
+        perm.setOnClickListener(v -> requestStorage());
+        left.addView(perm, matchWrap(dp(10)));
 
-        Button driver = new Button(this);
-        driver.setText(driverLabel());
+        // Right column: graphics driver and support tools.
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setPadding(dp(16), 0, 0, 0);
+
+        LinearLayout driverCard = cardLayout(card);
+        driverCard.addView(sectionLabel("GRAPHICS DRIVER"));
+        TextView driverNote = new TextView(this);
+        driverNote.setText("Recommended: custom Adreno driver (correct graphics, faster). "
+                + "Put the driver .zip in Download/MP3Mobile/driver, then import it.");
+        driverNote.setTextColor(Color.rgb(170, 170, 175));
+        driverNote.setTextSize(12);
+        driverCard.addView(driverNote, matchWrap(dp(6)));
+        Button driver = styledButton(driverLabel(), Color.rgb(44, 44, 50), Color.WHITE, 13);
         driver.setOnClickListener(v -> { status.setText(importDriver()); driver.setText(driverLabel()); });
-        root.addView(driver);
-        Button sysDriver = new Button(this);
-        sysDriver.setText("USE PHONE'S OWN GPU DRIVER");
+        driverCard.addView(driver, matchWrap(dp(10)));
+        Button sysDriver = styledButton("USE PHONE'S OWN DRIVER", Color.rgb(36, 36, 42),
+                Color.rgb(200, 200, 205), 12);
         sysDriver.setOnClickListener(v -> {
             File[] old = driverDir(this).listFiles();
             if (old != null) for (File f : old) f.delete();
             status.setText("Custom GPU driver removed. The phone's own driver will be used.");
             driver.setText(driverLabel());
         });
-        root.addView(sysDriver);
+        driverCard.addView(sysDriver, matchWrap(dp(8)));
+        right.addView(driverCard, matchWrap(dp(0)));
 
+        LinearLayout supportCard = cardLayout(card);
+        supportCard.addView(sectionLabel("SUPPORT"));
+        Button share = styledButton("ZIP + SHARE LOGS", Color.rgb(44, 44, 50), Color.WHITE, 13);
+        share.setOnClickListener(v -> shareLogs());
+        supportCard.addView(share, matchWrap(dp(8)));
         TextView info = new TextView(this);
-        info.setText("\nAfter playing, tap ZIP + SHARE LOGS and send the zip.\nLogs: Download/MP3Mobile/logs\nTest settings: Download/MP3Mobile/args.txt (one --setting=value per line)");
-        info.setTextColor(Color.GRAY);
-        info.setTextSize(12);
-        root.addView(info);
+        info.setText("Logs: Download/MP3Mobile/logs\nTest settings: Download/MP3Mobile/args.txt");
+        info.setTextColor(Color.rgb(120, 120, 125));
+        info.setTextSize(11);
+        supportCard.addView(info, matchWrap(dp(8)));
+        right.addView(supportCard, matchWrap(dp(14)));
+
+        outer.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f));
+        outer.addView(right, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         ScrollView sv = new ScrollView(this);
-        sv.addView(root);
+        sv.setBackgroundColor(bg);
+        sv.setFillViewport(true);
+        sv.addView(outer);
         setContentView(sv);
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private android.graphics.drawable.GradientDrawable rounded(int color, int radius) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        return d;
+    }
+
+    private LinearLayout cardLayout(int color) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(rounded(color, dp(14)));
+        c.setPadding(dp(16), dp(14), dp(16), dp(16));
+        return c;
+    }
+
+    private TextView sectionLabel(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(13);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLetterSpacing(0.1f);
+        return t;
+    }
+
+    private Button styledButton(String text, int bgColor, int textColor, int textSp) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(textColor);
+        b.setTextSize(textSp);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setBackground(rounded(bgColor, dp(10)));
+        b.setPadding(dp(14), dp(12), dp(14), dp(12));
+        b.setStateListAnimator(null);
+        return b;
+    }
+
+    private LinearLayout.LayoutParams matchWrap(int topMargin) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = topMargin;
+        return lp;
     }
 
     private String BuildConfigVersion() {
