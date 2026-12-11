@@ -190,7 +190,7 @@ echo "k14" > $APP/src/main/assets/sdk.txt
 cp "$K14/LICENSE" $APP/src/main/assets/LICENSE-wwe2k14-recomp.txt
 cp "$SDK/LICENSE" $APP/src/main/assets/LICENSE-rexglue.txt
 cp mp3rex/thirdparty/libadrenotools/LICENSE $APP/src/main/assets/LICENSE-libadrenotools.txt
-export MP3_ROOT=$ROOT MP3_GRADLE_ARGS="-Pmp3VersionName=0.6.0-native"
+export MP3_ROOT=$ROOT MP3_GRADLE_ARGS="-Pmp3VersionName=0.6.1-native"
 bash ci/package_apk.sh
 cp out/MaxPayne3Mobile-debug.apk out/MaxPayne3Mobile-native.apk
 unzip -l out/MaxPayne3Mobile-native.apk | grep -E "lib/arm64|assets/sdk.txt" | awk '{print "  " $4 " (" $1 ")"}'
