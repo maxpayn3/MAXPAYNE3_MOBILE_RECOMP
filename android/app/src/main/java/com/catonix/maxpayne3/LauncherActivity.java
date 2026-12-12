@@ -77,8 +77,8 @@ public class LauncherActivity extends Activity {
     static final String KEY_TURNIP_MODE = "test_turnip_mode", KEY_READBACK = "test_readback";
     static final String[] TURNIP_VALUES = {"sysmem", "tiled"};
     static final String[] TURNIP_LABELS = {"Safe (sysmem, no driver crash)", "Fast (tiled, may crash)"};
-    static final String[] READBACK_VALUES = {"full", "fast"};
-    static final String[] READBACK_LABELS = {"Stable (no flicker)", "Fast (+~2 FPS, flickers)"};
+    static final String[] READBACK_VALUES = {"full", "fast", "async"};
+    static final String[] READBACK_LABELS = {"Stable (no flicker)", "Fast (+~2 FPS, flickers)", "Async (new: fast, no flicker?)"};
     static final String KEY_SHADING = "test_shading_rate";
     static final String[] SHADING_VALUES = {"off", "2x1-scene", "2x2-scene", "2x2-all"};
     static final String[] SHADING_LABELS = {"Full (720p)", "Half, 3D only", "Quarter, 3D only", "Quarter, everything"};

@@ -258,8 +258,9 @@ public class MP3Activity extends SDLActivity {
             Os.setenv("REX_MP3_PRIVATE_PASSES",
                     "private".equals(LauncherActivity.pref(this, LauncherActivity.KEY_PASSES, "emulated")) ? "1" : "0", true);
         } catch (Exception e) { Log.e(TAG, "setenv", e); }
-        args.add("--gpu.xenos.readback_resolve="
-                + ("fast".equals(LauncherActivity.pref(this, LauncherActivity.KEY_READBACK, "full")) ? "fast" : "full"));
+        String readback = LauncherActivity.pref(this, LauncherActivity.KEY_READBACK, "full");
+        args.add("--gpu.xenos.readback_resolve=" + ("fast".equals(readback) || "async".equals(readback) ? "fast" : "full"));
+        try { Os.setenv("REX_READBACK_REVALIDATE", "async".equals(readback) ? "1" : "0", true); } catch (Exception ignored) { }
         // Show frames even while new shaders are still compiling. Skipping them made the game look
         // frozen (black scene, stuck picture) at the first gameplay section.
         args.add("--gpu.vulkan.async_skip_incomplete_frames=false");
