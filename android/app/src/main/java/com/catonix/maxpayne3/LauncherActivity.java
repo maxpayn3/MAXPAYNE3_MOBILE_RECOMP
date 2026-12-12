@@ -97,8 +97,8 @@ public class LauncherActivity extends Activity {
     static final String[] DIAG_VALUES = {"off", "on"};
     static final String[] DIAG_LABELS = {"Off (faster, default)", "On (detailed logs)"};
     static final String KEY_RB_LIMIT = "test_readback_limit";
-    static final String[] RB_LIMIT_VALUES = {"65536", "4096", "1024"};
-    static final String[] RB_LIMIT_LABELS = {"64 KB (default)", "4 KB (faster?)", "1 KB (fastest?)"};
+    static final String[] RB_LIMIT_VALUES = {"65536", "0", "4096", "1024"};
+    static final String[] RB_LIMIT_LABELS = {"64 KB (default)", "No limit (flicker test, slower)", "4 KB (breaks exposure)", "1 KB (breaks exposure)"};
     static final String[] UPLOADS_VALUES = {"on", "off"};
     static final String[] UPLOADS_LABELS = {"Batched (new, faster?)", "Old (per draw)"};
     static final String[] PASSES_VALUES = {"emulated", "private"};
