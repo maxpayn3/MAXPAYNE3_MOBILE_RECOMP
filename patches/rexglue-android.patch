@@ -18033,7 +18033,7 @@ index 5296869..76bb1c0 100644
 +    0x0004003D, 0x0000000B, 0x00000038, 0x00000010, 0x000200FE, 0x00000038, 0x00010038,
  };
 diff --git a/src/gpu/xenos/vulkan/command_processor.cpp b/src/gpu/xenos/vulkan/command_processor.cpp
-index b71d83f..8293676 100644
+index b71d83f..1418cc7 100644
 --- a/src/gpu/xenos/vulkan/command_processor.cpp
 +++ b/src/gpu/xenos/vulkan/command_processor.cpp
 @@ -1,3 +1,9 @@
@@ -18099,7 +18099,7 @@ index b71d83f..8293676 100644
 +}
 +}  // namespace mp3_texstat
 +
-+void Mp3NoteTextureLoad(u32 base_address, u32 size, u32 format, u32 width, u32 height, u32 depth, bool tiled) {
++void rex::gpu::vulkan::Mp3NoteTextureLoad(u32 base_address, u32 size, u32 format, u32 width, u32 height, u32 depth, bool tiled) {
 +  using namespace mp3_texstat;
 +  std::lock_guard<std::mutex> lock(mutex);
 +  bool resolved = false;
