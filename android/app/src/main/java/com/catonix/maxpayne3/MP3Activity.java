@@ -153,6 +153,8 @@ public class MP3Activity extends SDLActivity {
         } catch (Exception e) { Log.e(TAG, "setenv", e); }
         // Native renderer build 1: each pass keeps its own render target (cross-pass EDRAM transfers skipped).
         try {
+            Os.setenv("REX_MP3_NATIVE_RESOLVE",
+                    LauncherActivity.pref(this, LauncherActivity.KEY_NATIVE_RESOLVE, "off"), true);
             Os.setenv("REX_READBACK_MAX_BYTES",
                     LauncherActivity.pref(this, LauncherActivity.KEY_RB_LIMIT, "65536"), true);
             Os.setenv("REX_MP3_UPLOAD_PREFETCH",
