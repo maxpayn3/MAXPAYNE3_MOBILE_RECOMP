@@ -85,8 +85,8 @@ public class LauncherActivity extends Activity {
     static final String KEY_PASSES = "test_private_passes";
     static final String KEY_UPLOADS = "test_upload_batching";
     static final String KEY_NATIVE_RESOLVE = "test_native_resolve";
-    static final String[] NATIVE_RESOLVE_VALUES = {"off", "verify", "on"};
-    static final String[] NATIVE_RESOLVE_LABELS = {"Off (emulated)", "Verify (check only)", "On (native, faster?)"};
+    static final String[] NATIVE_RESOLVE_VALUES = {"off", "verify", "on", "on2"};
+    static final String[] NATIVE_RESOLVE_LABELS = {"Off (emulated)", "Verify (check only)", "On (native)", "On + stage 2 (faster?)"};
     static final String KEY_RB_LIMIT = "test_readback_limit";
     static final String[] RB_LIMIT_VALUES = {"65536", "4096", "1024"};
     static final String[] RB_LIMIT_LABELS = {"64 KB (default)", "4 KB (faster?)", "1 KB (fastest?)"};

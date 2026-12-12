@@ -19540,7 +19540,7 @@ index c052436..9520b53 100644
    VkShaderModule depth_float24_round_fragment_shader_ = VK_NULL_HANDLE;
  
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.cpp b/src/gpu/xenos/vulkan/render_target_cache.cpp
-index fc283ce..a4d39fa 100644
+index fc283ce..02cff49 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.cpp
 +++ b/src/gpu/xenos/vulkan/render_target_cache.cpp
 @@ -1,3 +1,9 @@
@@ -19669,17 +19669,38 @@ index fc283ce..a4d39fa 100644
    if (!resolve_info.coordinate_info.width_div_8 || !resolve_info.height_div_8) {
      return true;
    }
-@@ -1080,6 +1174,9 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
+@@ -1080,6 +1174,22 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
        const draw_state::ResolveCopyShaderTraits& copy_shader_info =
            draw_state::kResolveCopyShaderInfo[static_cast<size_t>(copy_shader)];
        bool direct_resolved = false;
++      bool mp3_captured = false;
 +      if (GetPath() == Path::kHostRenderTargets) {
-+        Mp3NativeResolveCapture(resolve_info, copy_shader, shared_memory, draw_resolution_scaled);
++        mp3_captured =
++            Mp3NativeResolveCapture(resolve_info, copy_shader, shared_memory, draw_resolution_scaled);
 +      }
++      if (mp3_captured && Mp3NativeResolveCanSkip(resolve_info.copy_dest_base,
++                                                  resolve_info.copy_dest_extent_length)) {
++        // Native resolve stage 2: the only readers of this destination have been texture loads
++        // served from the shadow, so the EDRAM dump and the copy into guest memory are left out.
++        // Guest memory is still marked as written by the GPU so textures over it are reloaded.
++        texture_cache.MarkRangeAsResolved(resolve_info.copy_dest_extent_start,
++                                          resolve_info.copy_dest_extent_length);
++        written_address_out = resolve_info.copy_dest_extent_start;
++        written_length_out = resolve_info.copy_dest_extent_length;
++        copied = true;
++      } else {
        if (GetPath() == Path::kHostRenderTargets) {
          if (command_processor_.GetXenosSettings().direct_host_resolve.Get()) {
            direct_resolved = TryDirectResolve(resolve_info, copy_shader, draw_resolution_scaled);
-@@ -1292,8 +1389,35 @@ bool VulkanRenderTargetCache::Update(bool is_rasterization_done,
+@@ -1195,6 +1305,7 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
+           copied = true;
+         }
+       }
++      }  // stage 2 skip / full resolve
+     }
+   } else {
+     copied = true;
+@@ -1292,8 +1403,35 @@ bool VulkanRenderTargetCache::Update(bool is_rasterization_done,
      case Path::kHostRenderTargets: {
        RenderTarget* const* depth_and_color_render_targets = GetLastUpdateAccumulatedRenderTargets();
  
@@ -19717,7 +19738,7 @@ index fc283ce..a4d39fa 100644
  
        if (depth_and_color_render_targets[0]) {
          render_pass_key.depth_and_color_used |= 1 << 0;
-@@ -1763,7 +1887,7 @@ std::unique_ptr<RenderTargetCache::RenderTarget> VulkanRenderTargetCache::Create
+@@ -1763,7 +1901,7 @@ std::unique_ptr<RenderTargetCache::RenderTarget> VulkanRenderTargetCache::Create
          static_cast<u32>(1) << static_cast<u32>(key.msaa_samples));
    }
    image_create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -19726,7 +19747,7 @@ index fc283ce..a4d39fa 100644
    image_create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
    image_create_info.queueFamilyIndexCount = 0;
    image_create_info.pQueueFamilyIndices = nullptr;
-@@ -4172,6 +4296,12 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4172,6 +4310,12 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
  
    bool resolve_clear_needed = render_target_resolve_clear_values && resolve_clear_rectangle;
    VkClearRect resolve_clear_rect;
@@ -19739,7 +19760,7 @@ index fc283ce..a4d39fa 100644
    if (resolve_clear_needed) {
      resolve_clear_rect.rect.offset.x =
          static_cast<i32>(resolve_clear_rectangle->x_pixels * GetDrawResolutionScaleX());
-@@ -5653,4 +5783,283 @@ bool VulkanRenderTargetCache::IsFixedRGBA16TruncatedToMinus1To1() const {
+@@ -5653,4 +5797,350 @@ bool VulkanRenderTargetCache::IsFixedRGBA16TruncatedToMinus1To1() const {
           !command_processor_.GetXenosSettings().snorm16_render_target_full_range.Get();
  }
  
@@ -19753,12 +19774,34 @@ index fc283ce..a4d39fa 100644
 +std::atomic<u64> last_report_ns{0};
 +bool watch_registered = false;
 +std::unordered_map<u64, int> states;
++struct Learn {
++  u64 served = 0;
++  bool bad = false;
++  bool skipping = false;
++  std::chrono::steady_clock::time_point first;
++};
++std::unordered_map<u32, Learn> learn;          // by destination base
++std::unordered_map<u32, u32> id_to_base;       // current capture id -> destination base
++std::atomic<u64> skipped{0}, skip_bad_events{0};
++void MarkBad(u32 base, const char* why) {
++  Learn& l = learn[base];
++  if (l.bad) return;
++  l.bad = true;
++  if (l.skipping) {
++    ++skip_bad_events;
++    REXGPU_INFO("DIAG native resolve: destination {:08X} needed guest memory after the emulated copy was left out ({}); "
++                "it gets the full resolve again from now on", base, why);
++  }
++  l.skipping = false;
++}
 +int ModeFromEnv() {
 +  const char* v = std::getenv("REX_MP3_NATIVE_RESOLVE");
 +  int m = 0;
 +  if (v && !std::strcmp(v, "verify")) m = 1;
 +  if (v && !std::strcmp(v, "on")) m = 2;
-+  REXGPU_INFO("DIAG native resolve (REX_MP3_NATIVE_RESOLVE): {}", m == 2 ? "on" : m == 1 ? "verify" : "off");
++  if (v && !std::strcmp(v, "on2")) m = 3;
++  REXGPU_INFO("DIAG native resolve (REX_MP3_NATIVE_RESOLVE): {}",
++              m == 3 ? "on + skip emulated copy" : m == 2 ? "on" : m == 1 ? "verify" : "off");
 +  return m;
 +}
 +void Stamp(u32 start, u32 length, u32 id) {
@@ -19787,8 +19830,10 @@ index fc283ce..a4d39fa 100644
 +              "dest-offset {} multi-RT {} rt-kind {} pitch {} base {} bounds {} alloc {} unusable-format {}",
 +              cap_ok.exchange(0), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12]);
 +  REXGPU_INFO("DIAG native resolve 5s: texture loads served from shadow {} | not usable: no shadow {} format {} "
-+              "size {} pitch {} endian {} overwritten {} mips/3D/scaled {} not-yet-verified/verify-mode {} captured-before-verify {}",
-+              load_copied.exchange(0), l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8], l[9]);
++              "size {} pitch {} endian {} overwritten {} mips/3D/scaled {} not-yet-verified/verify-mode {} captured-before-verify {} | "
++              "emulated copies left out {}, destinations needing memory again {}",
++              load_copied.exchange(0), l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8], l[9], skipped.exchange(0),
++              skip_bad_events.load());
 +}
 +}  // namespace mp3_native
 +
@@ -19810,11 +19855,49 @@ index fc283ce..a4d39fa 100644
 +  return mode;
 +}
 +
-+void Mp3NativeResolveCountLoad(int reason, bool copied) {
++void Mp3NativeResolveCountLoad(int reason, bool copied, u32 base_address, u32 size_bytes) {
 +  using namespace mp3_native;
++  base_address &= 0x1FFFFFFF;
 +  if (copied) ++load_copied;
 +  else if (reason > 0 && reason < 16) ++load_reason[reason];
++  {
++    std::lock_guard<std::mutex> lock(mutex);
++    if (copied) {
++      ++learn[base_address].served;
++    } else if (reason == 2 || reason == 3 || reason == 4 || reason == 5 || reason == 6 || reason == 7) {
++      if (shadows.count(base_address)) MarkBad(base_address, "texture of another kind at the same address");
++    }
++    if (!copied && size_bytes && reason != 8 && reason != 9) {
++      // Any texture not served from a shadow that reads pages of a captured resolve needs guest
++      // memory for that resolve (sub-rectangles, other formats, atlases).
++      u64 last = std::min<u64>((u64(base_address) + size_bytes - 1) >> 12, (0x20000000 >> 12) - 1);
++      for (u64 p = base_address >> 12; p <= last; ++p) {
++        u32 id = page_id[p].load(std::memory_order_relaxed);
++        if (!id) continue;
++        auto it = id_to_base.find(id);
++        if (it != id_to_base.end()) MarkBad(it->second, "read by a texture that doesn't use the shadow");
++      }
++    }
++  }
 +  Report();
++}
++
++bool Mp3NativeResolveCanSkip(u32 dest_base, u32 extent_length) {
++  using namespace mp3_native;
++  if (Mp3NativeResolveMode() != 3 || extent_length <= 65536) return false;  // small ones are read back
++  std::lock_guard<std::mutex> lock(mutex);
++  auto sh = shadows.find(dest_base & 0x1FFFFFFF);
++  if (sh == shadows.end() || !sh->second.id) return false;
++  auto st = states.find((u64(sh->second.format) << 8) | sh->second.dest_endian);
++  if (st == states.end() || st->second == 0 || st->second == 3) return false;
++  if ((st->second == 2) != sh->second.swapped) return false;
++  Learn& l = learn[dest_base & 0x1FFFFFFF];
++  const auto now = std::chrono::steady_clock::now();
++  if (l.first == std::chrono::steady_clock::time_point()) l.first = now;
++  if (l.bad || l.served < 30 || now - l.first < std::chrono::seconds(5)) return false;
++  l.skipping = true;
++  ++skipped;
++  return true;
 +}
 +
 +int Mp3NativeResolveFind(u32 base_address, u32 size_bytes, u32 width, u32 height, u32 pitch_div_32,
@@ -19838,12 +19921,12 @@ index fc283ce..a4d39fa 100644
 +  return 0;
 +}
 +
-+void VulkanRenderTargetCache::Mp3NativeResolveCapture(const draw_state::ResolveRequest& ri,
++bool VulkanRenderTargetCache::Mp3NativeResolveCapture(const draw_state::ResolveRequest& ri,
 +                                                      draw_state::ResolveCopyShaderIndex copy_shader,
 +                                                      VulkanSharedMemory& shared_memory,
 +                                                      bool draw_resolution_scaled) {
 +  using namespace mp3_native;
-+  if (!Mp3NativeResolveMode() || !ri.copy_dest_extent_length) return;
++  if (!Mp3NativeResolveMode() || !ri.copy_dest_extent_length) return false;
 +  if (!watch_registered) {
 +    shared_memory.RegisterGlobalWatch(OnWatch, nullptr);
 +    watch_registered = true;
@@ -19851,12 +19934,15 @@ index fc283ce..a4d39fa 100644
 +  u32 id = next_id.fetch_add(1) + 1;
 +  if (!id) id = next_id.fetch_add(1) + 1;
 +  Stamp(ri.copy_dest_extent_start, ri.copy_dest_extent_length, id);
-+  auto reject = [&](int r) { ++cap_reject[r]; Report(); };
++  auto reject = [&](int r) { ++cap_reject[r]; Report(); return false; };
 +  {
 +    // A resolve that is not captured makes any shadow at this destination unusable.
 +    std::lock_guard<std::mutex> lock(mutex);
 +    auto it = shadows.find(ri.copy_dest_base & 0x1FFFFFFF);
-+    if (it != shadows.end()) it->second.id = 0;
++    if (it != shadows.end()) {
++      id_to_base.erase(it->second.id);
++      it->second.id = 0;
++    }
 +  }
 +  if (draw_resolution_scaled) return reject(1);
 +  if (ri.IsCopyingDepth()) return reject(2);
@@ -20017,17 +20103,19 @@ index fc283ce..a4d39fa 100644
 +    sh->extent_start = ri.copy_dest_extent_start;
 +    sh->extent_length = ri.copy_dest_extent_length;
 +    sh->swapped = swap;
++    id_to_base[id] = ri.copy_dest_base & 0x1FFFFFFF;
 +  }
 +  ++cap_ok;
 +  Report();
++  return true;
 +}
 +
  }  // namespace rex::gpu::vulkan
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.h b/src/gpu/xenos/vulkan/render_target_cache.h
-index 54a531a..89cc7ff 100644
+index 54a531a..28a6690 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.h
 +++ b/src/gpu/xenos/vulkan/render_target_cache.h
-@@ -35,10 +35,45 @@
+@@ -35,10 +35,47 @@
  
  namespace rex::gpu::vulkan {
  
@@ -20050,12 +20138,14 @@ index 54a531a..89cc7ff 100644
 +/** Verified channel mapping per (format, endian): 0 unknown, 1 exact, 2 red/blue swapped, 3 unusable. */
 +int Mp3NativeResolveState(VkFormat format, u32 endian);
 +void Mp3NativeResolveSetState(VkFormat format, u32 endian, int state);
-+/** 0 off, 1 verify (normal loads, compared against the shadow), 2 on (loads copy the shadow). */
++/** 0 off, 1 verify, 2 on (loads copy the shadow), 3 on + leave out the emulated resolve copy. */
 +int Mp3NativeResolveMode();
 +/** Reason 0 = usable; otherwise why the shadow can't stand in for this texture load. */
 +int Mp3NativeResolveFind(u32 base_address, u32 size_bytes, u32 width, u32 height, u32 pitch_div_32,
 +                         u32 endian, VkFormat format, Mp3ResolveShadow& out);
-+void Mp3NativeResolveCountLoad(int reason, bool copied);
++void Mp3NativeResolveCountLoad(int reason, bool copied, u32 base_address, u32 size_bytes);
++/** Stage 2: whether the emulated resolve into guest memory can be left out for this destination. */
++bool Mp3NativeResolveCanSkip(u32 dest_base, u32 extent_length);
 +
 +
  class VulkanCommandProcessor;
@@ -20073,14 +20163,14 @@ index 54a531a..89cc7ff 100644
    union RenderPassKey {
      struct {
        /** Guest sample count, kept at 2x when 2x is emulated as 4x. */
-@@ -103,6 +138,13 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
+@@ -103,6 +140,13 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
     * @param written_length_out Receives the written length, 0 when nothing was written.
     * @return True on success.
     */
 +  // MP3 native resolve (stage 1): copies a simple resolve's source render target region into a
 +  // linear buffer so a later texture load of exactly that resolve can copy from it instead of
 +  // untiling the data from shared memory. REX_MP3_NATIVE_RESOLVE=off|verify|on.
-+  void Mp3NativeResolveCapture(const draw_state::ResolveRequest& resolve_info,
++  bool Mp3NativeResolveCapture(const draw_state::ResolveRequest& resolve_info,
 +                               draw_state::ResolveCopyShaderIndex copy_shader,
 +                               VulkanSharedMemory& shared_memory, bool draw_resolution_scaled);
 +
@@ -20209,7 +20299,7 @@ index e3040bf..f087046 100644
  
  }  // namespace rex::gpu::vulkan
 diff --git a/src/gpu/xenos/vulkan/texture_cache.cpp b/src/gpu/xenos/vulkan/texture_cache.cpp
-index c1c61d1..ef8f980 100644
+index c1c61d1..f33811f 100644
 --- a/src/gpu/xenos/vulkan/texture_cache.cpp
 +++ b/src/gpu/xenos/vulkan/texture_cache.cpp
 @@ -1,3 +1,8 @@
@@ -20286,7 +20376,7 @@ index c1c61d1..ef8f980 100644
    VulkanTexture& vulkan_texture = static_cast<VulkanTexture&>(texture);
    TextureKey texture_key = vulkan_texture.GetKey();
  
-@@ -1193,6 +1240,67 @@ bool VulkanTextureCache::LoadHostTextureDataFromResidentMemory(Texture& texture,
+@@ -1193,6 +1240,68 @@ bool VulkanTextureCache::LoadHostTextureDataFromResidentMemory(Texture& texture,
    u32 width = texture_key.GetWidth();
    u32 height = texture_key.GetHeight();
    u32 depth_or_array_size = texture_key.GetDepthOrArraySize();
@@ -20319,7 +20409,7 @@ index c1c61d1..ef8f980 100644
 +        mp3_reason = 9;  // shadow captured before the format was verified
 +      }
 +    }
-+    if (mp3_reason == 0 && mp3_mode == 2 && mp3_state != 0) {
++    if (mp3_reason == 0 && mp3_mode >= 2 && mp3_state != 0) {
 +      DeferredCommandBuffer& mp3_cb = command_processor_.GetDeferredCommandBuffer();
 +      vulkan_texture.MarkAsUsed();
 +      VulkanTexture::Usage old_usage = vulkan_texture.SetUsage(VulkanTexture::Usage::kTransferDestination);
@@ -20346,15 +20436,16 @@ index c1c61d1..ef8f980 100644
 +      region.imageExtent = {width, height, 1};
 +      mp3_cb.CmdVkCopyBufferToImage(mp3_shadow.buffer, vulkan_texture.GetImage(),
 +                                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-+      Mp3NativeResolveCountLoad(0, true);
++      Mp3NativeResolveCountLoad(0, true, u32(texture_key.base_page) << 12, vulkan_texture.GetGuestBaseSize());
 +      return true;
 +    }
-+    Mp3NativeResolveCountLoad(mp3_reason == 0 ? 8 : mp3_reason, false);
++    Mp3NativeResolveCountLoad(mp3_reason == 0 ? 8 : mp3_reason, false, u32(texture_key.base_page) << 12,
++                              vulkan_texture.GetGuestBaseSize());
 +  }
    u32 depth = is_3d ? depth_or_array_size : 1;
    u32 array_size = is_3d ? 1 : depth_or_array_size;
    xenos::TextureFormat guest_format = texture_key.format;
-@@ -1673,6 +1781,185 @@ bool VulkanTextureCache::LoadHostTextureDataFromResidentMemory(Texture& texture,
+@@ -1673,6 +1782,185 @@ bool VulkanTextureCache::LoadHostTextureDataFromResidentMemory(Texture& texture,
      copy_region.imageExtent.depth = std::max(depth >> level, UINT32_C(1));
    }
  
@@ -20429,7 +20520,7 @@ index c1c61d1..ef8f980 100644
 +    const bool nv_unverified = mp3_reason == 0 && !mp3_shadow.swapped &&
 +                               Mp3NativeResolveState(host_format.format, u32(texture_key.endianness)) == 0;
 +    if (mp3_mode >= 1 && nv_unverified && !nv.pending &&
-+        (mp3_mode == 2 || nv_now - nv.last > std::chrono::seconds(3))) {
++        (mp3_mode >= 2 || nv_now - nv.last > std::chrono::seconds(3))) {
 +      const u32 bpp = mp3_shadow.bytes_per_pixel;
 +      const VkDeviceSize half = VkDeviceSize(width) * height * bpp;
 +      if (nv.buffer != VK_NULL_HANDLE && nv.capacity < half * 2) {
