@@ -79,6 +79,9 @@ public class LauncherActivity extends Activity {
     static final String[] TURNIP_LABELS = {"Safe (sysmem, no driver crash)", "Fast (tiled, may crash)"};
     static final String[] READBACK_VALUES = {"full", "fast"};
     static final String[] READBACK_LABELS = {"Stable (no flicker)", "Fast (+~2 FPS, flickers)"};
+    static final String KEY_SHADING = "test_shading_rate";
+    static final String[] SHADING_VALUES = {"off", "2x1-scene", "2x2-scene", "2x2-all"};
+    static final String[] SHADING_LABELS = {"Full (720p)", "Half, 3D only", "Quarter, 3D only", "Quarter, everything"};
     static final String KEY_PASSES = "test_private_passes";
     static final String[] PASSES_VALUES = {"emulated", "private"};
     static final String[] PASSES_LABELS = {"Emulated (exact)", "Native private (faster?)"};
@@ -220,6 +223,8 @@ public class LauncherActivity extends Activity {
             testCard.addView(testNote, matchWrap(dp(6)));
             testCard.addView(choiceButton("Turnip mode", KEY_TURNIP_MODE, TURNIP_VALUES, TURNIP_LABELS), matchWrap(dp(10)));
             testCard.addView(choiceButton("Exposure readback", KEY_READBACK, READBACK_VALUES, READBACK_LABELS),
+                    matchWrap(dp(8)));
+            testCard.addView(choiceButton("Shading resolution", KEY_SHADING, SHADING_VALUES, SHADING_LABELS),
                     matchWrap(dp(8)));
             testCard.addView(choiceButton("Pass targets", KEY_PASSES, PASSES_VALUES, PASSES_LABELS), matchWrap(dp(8)));
             right.addView(testCard, matchWrap(dp(14)));

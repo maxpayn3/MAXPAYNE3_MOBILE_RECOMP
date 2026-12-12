@@ -668,6 +668,79 @@ index 969e7e0..a5e0b8f 100644
  REX_VK_FUNCTION(vkUpdateDescriptorSets)
  REX_VK_FUNCTION(vkWaitForFences)
 +REX_VK_FUNCTION(vkGetQueryPoolResults)
+diff --git a/src/gpu/xenos/host/vulkan/vulkan_device.cpp b/src/gpu/xenos/host/vulkan/vulkan_device.cpp
+index aae5dc3..2d85ea9 100644
+--- a/src/gpu/xenos/host/vulkan/vulkan_device.cpp
++++ b/src/gpu/xenos/host/vulkan/vulkan_device.cpp
+@@ -178,6 +178,10 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+       REX_VK_STRUCT_EXTENSION(EXT_custom_border_color)
+       // Required for true null descriptors in bindless texture bindings.
+       REX_VK_STRUCT_EXTENSION(EXT_robustness2)
++      // MP3 port: shading at half / quarter rate for the scene (lower shading resolution, same targets).
++      if (properties.apiVersion >= VK_MAKE_API_VERSION(0, 1, 2, 0)) {
++        REX_VK_STRUCT_EXTENSION(KHR_fragment_shading_rate)
++      }
+     }
+     if (properties.apiVersion >= VK_MAKE_API_VERSION(0, 1, 1, 0)) {
+       REX_VK_STRUCT_PROMOTED_EXTENSION(KHR_spirv_1_4, 1, 2)
+@@ -283,6 +287,9 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+   VulkanFeatures<VkPhysicalDeviceRobustness2FeaturesEXT,
+                  VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT>
+       features_ext_robustness2;
++  VulkanFeatures<VkPhysicalDeviceFragmentShadingRateFeaturesKHR,
++                 VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR>
++      features_khr_fragment_shading_rate;
+ 
+   if (get_physical_device_properties2_supported) {
+     if (properties.apiVersion >= VK_MAKE_API_VERSION(0, 1, 2, 0)) {
+@@ -321,6 +328,9 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+       properties_ext_custom_border_color.pNext = properties_2.pNext;
+       properties_2.pNext = &properties_ext_custom_border_color;
+     }
++    if (device->extensions_.ext_KHR_fragment_shading_rate) {
++      features_khr_fragment_shading_rate.Link(supported_features_2, device_create_info);
++    }
+     if (device->extensions_.ext_EXT_robustness2) {
+       features_ext_robustness2.Link(supported_features_2, device_create_info);
+     }
+@@ -661,6 +671,14 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+     }
+   }
+ 
++  if (device->extensions_.ext_KHR_fragment_shading_rate) {
++    REX_VK_FEATURE_2(features_khr_fragment_shading_rate, pipelineFragmentShadingRate)
++    REXUI_INFO("MP3: VK_KHR_fragment_shading_rate present, pipelineFragmentShadingRate {}",
++               device->properties_.pipelineFragmentShadingRate);
++  } else {
++    REXUI_INFO("MP3: VK_KHR_fragment_shading_rate not offered by this driver");
++  }
++
+ #undef REX_VK_LIMIT
+ #undef REX_VK_ENUM_LIMIT
+ #undef REX_VK_FEATURE
+diff --git a/src/gpu/xenos/host/vulkan/vulkan_device.h b/src/gpu/xenos/host/vulkan/vulkan_device.h
+index d80cf8d..91973d4 100644
+--- a/src/gpu/xenos/host/vulkan/vulkan_device.h
++++ b/src/gpu/xenos/host/vulkan/vulkan_device.h
+@@ -176,6 +176,10 @@ class VulkanDevice : public rex::NonCopyable {
+     // VK_EXT_robustness2
+ 
+     bool nullDescriptor = false;
++
++    // VK_KHR_fragment_shading_rate (MP3 port: lower shading resolution)
++
++    bool pipelineFragmentShadingRate = false;
+   };
+ 
+   /**
+@@ -205,6 +209,7 @@ class VulkanDevice : public rex::NonCopyable {
+     bool ext_EXT_memory_budget = false;
+     bool ext_EXT_custom_border_color = false;
+     bool ext_EXT_robustness2 = false;
++    bool ext_KHR_fragment_shading_rate = false;
+     bool ext_1_3_KHR_maintenance4 = false;
+     bool ext_1_3_KHR_dynamic_rendering = false;
+   };
 diff --git a/src/gpu/xenos/host/vulkan/vulkan_instance.cpp b/src/gpu/xenos/host/vulkan/vulkan_instance.cpp
 index d2f5437..d0f0cba 100644
 --- a/src/gpu/xenos/host/vulkan/vulkan_instance.cpp
@@ -18859,7 +18932,7 @@ index 23552ca..6c6a5af 100644
      VkQueryPool query_pool;
      u32 first_query;
 diff --git a/src/gpu/xenos/vulkan/pipeline_cache.cpp b/src/gpu/xenos/vulkan/pipeline_cache.cpp
-index 751f808..e9bd595 100644
+index 751f808..2f9083e 100644
 --- a/src/gpu/xenos/vulkan/pipeline_cache.cpp
 +++ b/src/gpu/xenos/vulkan/pipeline_cache.cpp
 @@ -1,3 +1,4 @@
@@ -19038,6 +19111,41 @@ index 751f808..e9bd595 100644
          color_blend_attachment.colorWriteMask =
              static_cast<VkColorComponentFlags>(color_rt.color_write_mask);
        }
+@@ -3085,6 +3190,34 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+   pipeline_create_info.basePipelineHandle = VK_NULL_HANDLE;
+   pipeline_create_info.basePipelineIndex = -1;
+ 
++  // MP3 native renderer build 1: lower shading resolution with VK_KHR_fragment_shading_rate. Render targets, EDRAM
++  // emulation and resolves stay at 720p (depth / edges stay sharp); the pixel shaders run once per 2x1 or 2x2 pixels.
++  // The GPU-time measurement (v0.9.1) put ~90 ms of a ~140 ms frame in 720p drawing. REX_MP3_SHADING_RATE = off |
++  // 2x1 | 2x2; REX_MP3_SHADING_SCOPE = scene (pipelines with depth test: 3D geometry, not HUD / full-screen passes)
++  // or all.
++  VkPipelineFragmentShadingRateStateCreateInfoKHR shading_rate_state = {};
++  {
++    static const int rate = [] {
++      const char* v = std::getenv("REX_MP3_SHADING_RATE");
++      if (!v) return 0;
++      std::string_view s(v);
++      return s == "2x2" ? 2 : s == "2x1" ? 1 : 0;
++    }();
++    static const bool scope_all = [] {
++      const char* v = std::getenv("REX_MP3_SHADING_SCOPE");
++      return v && std::string_view(v) == "all";
++    }();
++    if (rate && vulkan_device->GetProperties().pipelineFragmentShadingRate && creation_arguments.pixel_shader &&
++        (scope_all || depth_stencil_state.depthTestEnable)) {
++      shading_rate_state.sType = VK_STRUCTURE_TYPE_PIPELINE_FRAGMENT_SHADING_RATE_STATE_CREATE_INFO_KHR;
++      shading_rate_state.pNext = const_cast<void*>(pipeline_create_info.pNext);
++      shading_rate_state.fragmentSize = {2, rate == 2 ? 2u : 1u};
++      shading_rate_state.combinerOps[0] = VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR;
++      shading_rate_state.combinerOps[1] = VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR;
++      pipeline_create_info.pNext = &shading_rate_state;
++    }
++  }
++
+   const gpu::vulkan::VulkanDevice::Functions& dfn = vulkan_device->GetFunctions();
+   const VkDevice device = vulkan_device->GetDevice();
+   VkPipeline pipeline;
 diff --git a/src/gpu/xenos/vulkan/pipeline_cache.h b/src/gpu/xenos/vulkan/pipeline_cache.h
 index c052436..9520b53 100644
 --- a/src/gpu/xenos/vulkan/pipeline_cache.h

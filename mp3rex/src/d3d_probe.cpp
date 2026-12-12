@@ -217,8 +217,11 @@ void Reporter() {
   // Test settings in effect (so a log shows which configuration it is from).
   const char* tu = std::getenv("TU_DEBUG");
   const char* pp = std::getenv("REX_MP3_PRIVATE_PASSES");
-  std::printf("MP3Mobile: [settings] TU_DEBUG=%s REX_MP3_PRIVATE_PASSES=%s REX_VK_DRIVER=%s\n", tu ? tu : "(unset)",
-              pp ? pp : "(unset)", std::getenv("REX_VK_DRIVER") ? std::getenv("REX_VK_DRIVER") : "(phone)");
+  const char* sr = std::getenv("REX_MP3_SHADING_RATE");
+  const char* ss = std::getenv("REX_MP3_SHADING_SCOPE");
+  std::printf("MP3Mobile: [settings] TU_DEBUG=%s REX_MP3_PRIVATE_PASSES=%s REX_VK_DRIVER=%s shading=%s/%s\n",
+              tu ? tu : "(unset)", pp ? pp : "(unset)",
+              std::getenv("REX_VK_DRIVER") ? std::getenv("REX_VK_DRIVER") : "(phone)", sr ? sr : "off", ss ? ss : "-");
   std::vector<uint64_t> last_calls(kCount, 0), last_caller_calls(size_t(kCount) * kCallers, 0), last_other(kCount, 0);
   uint64_t last_frames = 0;
   auto last_time = std::chrono::steady_clock::now();

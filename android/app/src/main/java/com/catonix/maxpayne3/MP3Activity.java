@@ -145,6 +145,12 @@ public class MP3Activity extends SDLActivity {
         // auto-exposure needs the same frame's luminance: every delayed variant left 18-31% of frames black
         // (v0.8.0 / v0.8.1 videos). With the waits gone the phone's GPU still needed ~110 ms a frame, so the gain was
         // small (7 -> ~9 fps) anyway. "fast" stays available from args.txt for testing.
+        // Native renderer build 1: lower shading resolution (VK_KHR_fragment_shading_rate), launcher TEST SETTINGS.
+        try {
+            String sh = LauncherActivity.pref(this, LauncherActivity.KEY_SHADING, "off");
+            Os.setenv("REX_MP3_SHADING_RATE", sh.startsWith("2x2") ? "2x2" : sh.startsWith("2x1") ? "2x1" : "off", true);
+            Os.setenv("REX_MP3_SHADING_SCOPE", sh.endsWith("all") ? "all" : "scene", true);
+        } catch (Exception e) { Log.e(TAG, "setenv", e); }
         // Native renderer build 1: each pass keeps its own render target (cross-pass EDRAM transfers skipped).
         try {
             Os.setenv("REX_MP3_PRIVATE_PASSES",
