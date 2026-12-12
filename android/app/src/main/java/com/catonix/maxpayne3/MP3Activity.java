@@ -256,6 +256,8 @@ public class MP3Activity extends SDLActivity {
             Os.setenv("MP3_D3D_PROBE", diag ? "1" : "0", true);
             Os.setenv("MP3_GPU_TIMERS", diag ? "1" : "0", true);
             Os.setenv("MP3_DIAG", diag ? "1" : "0", true);
+            // Flicker fix: resolves the CPU was seen writing into are read back from then on, remembered here.
+            Os.setenv("REX_MP3_RB_LEARN_FILE", new File(getExternalFilesDir(null), "readback_learn.txt").getAbsolutePath(), true);
             Os.setenv("REX_READBACK_MAX_BYTES",
                     LauncherActivity.pref(this, LauncherActivity.KEY_RB_LIMIT, "65536"), true);
             Os.setenv("REX_MP3_UPLOAD_PREFETCH",
