@@ -84,6 +84,9 @@ public class LauncherActivity extends Activity {
     static final String[] SHADING_LABELS = {"Full (720p)", "Half, 3D only", "Quarter, 3D only", "Quarter, everything"};
     static final String KEY_PASSES = "test_private_passes";
     static final String KEY_UPLOADS = "test_upload_batching";
+    static final String KEY_RB_LIMIT = "test_readback_limit";
+    static final String[] RB_LIMIT_VALUES = {"65536", "4096", "1024"};
+    static final String[] RB_LIMIT_LABELS = {"64 KB (default)", "4 KB (faster?)", "1 KB (fastest?)"};
     static final String[] UPLOADS_VALUES = {"on", "off"};
     static final String[] UPLOADS_LABELS = {"Batched (new, faster?)", "Old (per draw)"};
     static final String[] PASSES_VALUES = {"emulated", "private"};
@@ -231,6 +234,7 @@ public class LauncherActivity extends Activity {
                     matchWrap(dp(8)));
             testCard.addView(choiceButton("Pass targets", KEY_PASSES, PASSES_VALUES, PASSES_LABELS), matchWrap(dp(8)));
             testCard.addView(choiceButton("Vertex uploads", KEY_UPLOADS, UPLOADS_VALUES, UPLOADS_LABELS), matchWrap(dp(8)));
+            testCard.addView(choiceButton("Readback size limit", KEY_RB_LIMIT, RB_LIMIT_VALUES, RB_LIMIT_LABELS), matchWrap(dp(8)));
             right.addView(testCard, matchWrap(dp(14)));
         }
         if (isNativeBuild(this)) {
