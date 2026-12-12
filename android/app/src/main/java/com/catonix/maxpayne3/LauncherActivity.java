@@ -79,6 +79,9 @@ public class LauncherActivity extends Activity {
     static final String[] TURNIP_LABELS = {"Safe (sysmem, no driver crash)", "Fast (tiled, may crash)"};
     static final String[] READBACK_VALUES = {"full", "fast"};
     static final String[] READBACK_LABELS = {"Stable (no flicker)", "Fast (+~2 FPS, flickers)"};
+    static final String KEY_PASSES = "test_private_passes";
+    static final String[] PASSES_VALUES = {"emulated", "private"};
+    static final String[] PASSES_LABELS = {"Emulated (exact)", "Native private (faster?)"};
 
     static String pref(Context ctx, String key, String def) {
         return ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(key, def);
@@ -218,6 +221,7 @@ public class LauncherActivity extends Activity {
             testCard.addView(choiceButton("Turnip mode", KEY_TURNIP_MODE, TURNIP_VALUES, TURNIP_LABELS), matchWrap(dp(10)));
             testCard.addView(choiceButton("Exposure readback", KEY_READBACK, READBACK_VALUES, READBACK_LABELS),
                     matchWrap(dp(8)));
+            testCard.addView(choiceButton("Pass targets", KEY_PASSES, PASSES_VALUES, PASSES_LABELS), matchWrap(dp(8)));
             right.addView(testCard, matchWrap(dp(14)));
         }
         if (isNativeBuild(this)) {
