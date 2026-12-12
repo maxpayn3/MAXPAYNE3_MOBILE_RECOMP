@@ -90,6 +90,9 @@ public class LauncherActivity extends Activity {
     static final String KEY_NATIVE_RESOLVE = "test_native_resolve";
     static final String[] NATIVE_RESOLVE_VALUES = {"on2", "on", "verify", "off"};
     static final String[] NATIVE_RESOLVE_LABELS = {"On + stage 2 (default)", "On (native)", "Verify (check only)", "Off (emulated)"};
+    static final String KEY_OCCLUSION = "test_occlusion";
+    static final String[] OCCLUSION_VALUES = {"fake", "real"};
+    static final String[] OCCLUSION_LABELS = {"Always visible (default, no flicker?)", "Real GPU queries (old)"};
     static final String KEY_DIAG = "test_diagnostics";
     static final String[] DIAG_VALUES = {"off", "on"};
     static final String[] DIAG_LABELS = {"Off (faster, default)", "On (detailed logs)"};
@@ -246,6 +249,7 @@ public class LauncherActivity extends Activity {
             testCard.addView(choiceButton("Readback size limit", KEY_RB_LIMIT, RB_LIMIT_VALUES, RB_LIMIT_LABELS), matchWrap(dp(8)));
             testCard.addView(choiceButton("Native resolve", KEY_NATIVE_RESOLVE, NATIVE_RESOLVE_VALUES, NATIVE_RESOLVE_LABELS), matchWrap(dp(8)));
             testCard.addView(choiceButton("Performance hint", KEY_PERF, PERF_VALUES, PERF_LABELS), matchWrap(dp(8)));
+            testCard.addView(choiceButton("Occlusion queries", KEY_OCCLUSION, OCCLUSION_VALUES, OCCLUSION_LABELS), matchWrap(dp(8)));
             testCard.addView(choiceButton("Diagnostics", KEY_DIAG, DIAG_VALUES, DIAG_LABELS), matchWrap(dp(8)));
             right.addView(testCard, matchWrap(dp(14)));
         }

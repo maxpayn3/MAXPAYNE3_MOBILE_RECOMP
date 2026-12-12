@@ -265,6 +265,11 @@ public class MP3Activity extends SDLActivity {
         } catch (Exception e) { Log.e(TAG, "setenv", e); }
         String readback = LauncherActivity.pref(this, LauncherActivity.KEY_READBACK, "full");
         args.add("--gpu.xenos.readback_resolve=" + ("fast".equals(readback) || "async".equals(readback) ? "fast" : "full"));
+        // Occlusion queries: with real host queries every query end submits and waits for the GPU,
+        // and the visibility results (lights, flares) change from frame to frame. "fake" answers
+        // every query with a fixed visible count: no waits, nothing culled by queries.
+        args.add("--gpu.xenos.occlusion_query_enable="
+                + ("real".equals(LauncherActivity.pref(this, LauncherActivity.KEY_OCCLUSION, "fake")) ? "true" : "false"));
         try { Os.setenv("REX_READBACK_REVALIDATE", "async".equals(readback) ? "1" : "0", true); } catch (Exception ignored) { }
         // Show frames even while new shaders are still compiling. Skipping them made the game look
         // frozen (black scene, stuck picture) at the first gameplay section.
