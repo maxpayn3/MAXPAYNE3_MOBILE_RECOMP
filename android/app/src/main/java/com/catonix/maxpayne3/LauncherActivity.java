@@ -84,6 +84,9 @@ public class LauncherActivity extends Activity {
     static final String[] SHADING_LABELS = {"Full (720p)", "Half, 3D only", "Quarter, 3D only", "Quarter, everything"};
     static final String KEY_PASSES = "test_private_passes";
     static final String KEY_UPLOADS = "test_upload_batching";
+    static final String KEY_PERF = "test_perf_hint";
+    static final String[] PERF_VALUES = {"off", "boost", "sustained"};
+    static final String[] PERF_LABELS = {"Off (normal)", "CPU boost hint (ADPF)", "Sustained mode"};
     static final String KEY_NATIVE_RESOLVE = "test_native_resolve";
     static final String[] NATIVE_RESOLVE_VALUES = {"off", "verify", "on", "on2"};
     static final String[] NATIVE_RESOLVE_LABELS = {"Off (emulated)", "Verify (check only)", "On (native)", "On + stage 2 (faster?)"};
@@ -239,6 +242,7 @@ public class LauncherActivity extends Activity {
             testCard.addView(choiceButton("Vertex uploads", KEY_UPLOADS, UPLOADS_VALUES, UPLOADS_LABELS), matchWrap(dp(8)));
             testCard.addView(choiceButton("Readback size limit", KEY_RB_LIMIT, RB_LIMIT_VALUES, RB_LIMIT_LABELS), matchWrap(dp(8)));
             testCard.addView(choiceButton("Native resolve", KEY_NATIVE_RESOLVE, NATIVE_RESOLVE_VALUES, NATIVE_RESOLVE_LABELS), matchWrap(dp(8)));
+            testCard.addView(choiceButton("Performance hint", KEY_PERF, PERF_VALUES, PERF_LABELS), matchWrap(dp(8)));
             right.addView(testCard, matchWrap(dp(14)));
         }
         if (isNativeBuild(this)) {

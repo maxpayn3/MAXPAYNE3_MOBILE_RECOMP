@@ -64,9 +64,105 @@ public class MP3Activity extends SDLActivity {
             mLayout.addView(touch, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
         }
+        startPerfHint(LauncherActivity.pref(this, LauncherActivity.KEY_PERF, "off"));
         // Register the on-screen controller once SDL's input system is up.
         new Handler(Looper.getMainLooper()).postDelayed(CatonixPad::attach, 2500);
         hookSurface();
+    }
+
+    /**
+     * Test setting "Performance hint". boost: an Android performance hint session (ADPF) over the
+     * game's threads that keeps reporting long work, asking the system for higher CPU clocks.
+     * sustained: Android's sustained performance mode (steady clocks, usually lower peaks).
+     * What happened is written to Download/MP3Mobile/logs/perf_<time>.txt.
+     */
+    private void startPerfHint(final String mode) {
+        final File dir = new File(android.os.Environment.getExternalStorageDirectory(), "Download/MP3Mobile/logs");
+        final File out = new File(dir, "perf_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
+                .format(new java.util.Date()) + ".txt");
+        final StringBuilder note = new StringBuilder("performance hint: " + mode + "\n");
+        if ("sustained".equals(mode)) {
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                boolean ok = pm != null && pm.isSustainedPerformanceModeSupported();
+                if (ok) getWindow().setSustainedPerformanceMode(true);
+                note.append("sustained performance mode supported: ").append(ok).append("\n");
+            } catch (Throwable t) {
+                note.append("sustained failed: ").append(t).append("\n");
+            }
+            writePerfNote(out, note.toString());
+            return;
+        }
+        if (!"boost".equals(mode) || android.os.Build.VERSION.SDK_INT < 31) {
+            if ("boost".equals(mode)) note.append("needs Android 12+\n");
+            writePerfNote(out, note.toString());
+            return;
+        }
+        new Thread(() -> {
+            android.os.PerformanceHintManager phm = getSystemService(android.os.PerformanceHintManager.class);
+            if (phm == null) { note.append("no PerformanceHintManager\n"); writePerfNote(out, note.toString()); return; }
+            note.append("preferred update rate ns: ").append(phm.getPreferredUpdateRateNanos()).append("\n");
+            android.os.PerformanceHintManager.Session session = null;
+            int[] tids = null;
+            long lastScan = 0;
+            int reports = 0;
+            final long target = 16_666_666L;
+            while (!isFinishing()) {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (session == null || now - lastScan > 15000) {
+                    lastScan = now;
+                    int[] fresh = gameThreads();
+                    if (fresh.length > 0 && (tids == null || !java.util.Arrays.equals(fresh, tids))) {
+                        try {
+                            if (session != null) session.close();
+                            session = phm.createHintSession(fresh, target);
+                            tids = fresh;
+                            note.append("session over ").append(fresh.length).append(" threads: ")
+                                .append(session != null ? "created" : "refused").append("\n");
+                            writePerfNote(out, note.toString());
+                        } catch (Throwable t) {
+                            note.append("createHintSession failed: ").append(t).append("\n");
+                            writePerfNote(out, note.toString());
+                            session = null;
+                        }
+                    }
+                }
+                if (session != null) {
+                    try { session.reportActualWorkDuration(3 * target); reports++; } catch (Throwable t) { session = null; }
+                    if (reports == 600) { note.append("600 reports sent\n"); writePerfNote(out, note.toString()); }
+                }
+                try { Thread.sleep(100); } catch (InterruptedException e) { break; }
+            }
+            if (session != null) session.close();
+        }, "mp3-perf-hint").start();
+    }
+
+    /** The app's own threads except Android runtime housekeeping. */
+    private static int[] gameThreads() {
+        File[] tasks = new File("/proc/self/task").listFiles();
+        if (tasks == null) return new int[0];
+        String[] skip = {"binder", "HeapTask", "Finalizer", "Signal", "Jit", "ReferenceQueue", "Profile", "hwui",
+                "mp3-perf", "perfetto", "FileObserver", "queued-work", "AsyncTask", "RenderThread", "HwBinder", "Okio"};
+        ArrayList<Integer> list = new ArrayList<>();
+        for (File t : tasks) {
+            String comm = "";
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(new File(t, "comm")))) {
+                comm = r.readLine();
+            } catch (Exception ignored) { }
+            boolean keep = comm != null;
+            if (keep) for (String p : skip) if (comm.startsWith(p)) { keep = false; break; }
+            if (keep) {
+                try { list.add(Integer.parseInt(t.getName())); } catch (NumberFormatException ignored) { }
+            }
+        }
+        java.util.Collections.sort(list);
+        int[] out = new int[Math.min(list.size(), 32)];
+        for (int i = 0; i < out.length; i++) out[i] = list.get(i);
+        return out;
+    }
+
+    private static void writePerfNote(File out, String text) {
+        try (java.io.FileWriter w = new java.io.FileWriter(out, false)) { w.write(text); } catch (Exception ignored) { }
     }
 
     /** Native side keeps the live ANativeWindow so the renderer survives going to background. */
