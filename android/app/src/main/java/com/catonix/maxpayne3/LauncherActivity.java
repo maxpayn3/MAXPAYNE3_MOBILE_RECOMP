@@ -83,6 +83,9 @@ public class LauncherActivity extends Activity {
     static final String[] SHADING_VALUES = {"off", "2x1-scene", "2x2-scene", "2x2-all"};
     static final String[] SHADING_LABELS = {"Full (720p)", "Half, 3D only", "Quarter, 3D only", "Quarter, everything"};
     static final String KEY_PASSES = "test_private_passes";
+    static final String KEY_UPLOADS = "test_upload_batching";
+    static final String[] UPLOADS_VALUES = {"on", "off"};
+    static final String[] UPLOADS_LABELS = {"Batched (new, faster?)", "Old (per draw)"};
     static final String[] PASSES_VALUES = {"emulated", "private"};
     static final String[] PASSES_LABELS = {"Emulated (exact)", "Native private (faster?)"};
 
@@ -227,6 +230,7 @@ public class LauncherActivity extends Activity {
             testCard.addView(choiceButton("Shading resolution", KEY_SHADING, SHADING_VALUES, SHADING_LABELS),
                     matchWrap(dp(8)));
             testCard.addView(choiceButton("Pass targets", KEY_PASSES, PASSES_VALUES, PASSES_LABELS), matchWrap(dp(8)));
+            testCard.addView(choiceButton("Vertex uploads", KEY_UPLOADS, UPLOADS_VALUES, UPLOADS_LABELS), matchWrap(dp(8)));
             right.addView(testCard, matchWrap(dp(14)));
         }
         if (isNativeBuild(this)) {

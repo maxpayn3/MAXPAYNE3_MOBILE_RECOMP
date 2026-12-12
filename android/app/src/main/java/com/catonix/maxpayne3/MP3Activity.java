@@ -153,6 +153,8 @@ public class MP3Activity extends SDLActivity {
         } catch (Exception e) { Log.e(TAG, "setenv", e); }
         // Native renderer build 1: each pass keeps its own render target (cross-pass EDRAM transfers skipped).
         try {
+            Os.setenv("REX_MP3_UPLOAD_PREFETCH",
+                    "off".equals(LauncherActivity.pref(this, LauncherActivity.KEY_UPLOADS, "on")) ? "0" : "1", true);
             Os.setenv("REX_MP3_PRIVATE_PASSES",
                     "private".equals(LauncherActivity.pref(this, LauncherActivity.KEY_PASSES, "emulated")) ? "1" : "0", true);
         } catch (Exception e) { Log.e(TAG, "setenv", e); }
