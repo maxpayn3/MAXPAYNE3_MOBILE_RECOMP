@@ -19560,7 +19560,7 @@ index 23552ca..286e512 100644
      VkQueryPool query_pool;
      u32 first_query;
 diff --git a/src/gpu/xenos/vulkan/pipeline_cache.cpp b/src/gpu/xenos/vulkan/pipeline_cache.cpp
-index 751f808..2f9083e 100644
+index 751f808..3f777cc 100644
 --- a/src/gpu/xenos/vulkan/pipeline_cache.cpp
 +++ b/src/gpu/xenos/vulkan/pipeline_cache.cpp
 @@ -1,3 +1,4 @@
@@ -19671,7 +19671,34 @@ index 751f808..2f9083e 100644
    } else {
      if (edram_fragment_shader_interlock) {
        shader_stage_fragment.module = depth_only_fragment_shader_;
-@@ -2839,6 +2907,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+@@ -2764,6 +2832,26 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+       }
+     }
+   }
++  if (shader_stage_fragment.module == VK_NULL_HANDLE) {
++    // MP3 Android: Turnip may write undefined values (NaN/Inf seen by the GTA IV Android port)
++    // to bound colour attachments of a pipeline without a fragment stage. Give such pipelines
++    // an empty fragment shader (no outputs) instead. REX_MP3_EMPTY_FS=0 restores the old way.
++    static const bool use_empty_fs = [] {
++      const char* v = std::getenv("REX_MP3_EMPTY_FS");
++      return !(v && v[0] == '0');
++    }();
++    static VkShaderModule empty_fs = VK_NULL_HANDLE;
++    if (use_empty_fs && empty_fs == VK_NULL_HANDLE) {
++      static const u32 kEmptyFragmentShader[] = {0x07230203,0x00010000,0x0008000B,0x00000006,0x00000000,0x00020011,0x00000001,0x0006000B,0x00000001,0x4C534C47,0x6474732E,0x3035342E,0x00000000,0x0003000E,0x00000000,0x00000001,0x0005000F,0x00000004,0x00000004,0x6E69616D,0x00000000,0x00030010,0x00000004,0x00000007,0x00030003,0x00000002,0x000001C2,0x00040005,0x00000004,0x6E69616D,0x00000000,0x00020013,0x00000002,0x00030021,0x00000003,0x00000002,0x00050036,0x00000002,0x00000004,0x00000000,0x00000003,0x000200F8,0x00000005,0x000100FD,0x00010038};
++      empty_fs = gpu::vulkan::objects::CreateShaderModule(command_processor_.GetVulkanDevice(),
++                                                          kEmptyFragmentShader, sizeof(kEmptyFragmentShader));
++      REXGPU_INFO("DIAG empty fragment shader for pipelines without a pixel shader: {}",
++                  empty_fs != VK_NULL_HANDLE ? "on" : "failed");
++    }
++    if (use_empty_fs && empty_fs != VK_NULL_HANDLE) {
++      shader_stage_fragment.module = empty_fs;
++    }
++  }
+   if (shader_stage_fragment.module == VK_NULL_HANDLE) {
+     --shader_stage_count;
+   }
+@@ -2839,6 +2927,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
    rasterization_state.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
    rasterization_state.rasterizerDiscardEnable = description.rasterizer_discard ? VK_TRUE : VK_FALSE;
    rasterization_state.depthClampEnable = description.depth_clamp_enable ? VK_TRUE : VK_FALSE;
@@ -19682,7 +19709,7 @@ index 751f808..2f9083e 100644
    switch (description.polygon_mode) {
      case PipelinePolygonMode::kFill:
        rasterization_state.polygonMode = VK_POLYGON_MODE_FILL;
-@@ -2860,6 +2932,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+@@ -2860,6 +2952,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
    if (description.cull_back) {
      rasterization_state.cullMode |= VK_CULL_MODE_BACK_BIT;
    }
@@ -19693,7 +19720,7 @@ index 751f808..2f9083e 100644
    rasterization_state.frontFace =
        description.front_face_clockwise ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE;
    // Depth bias is enabled only with a depth attachment, r is undefined in the formula without one.
-@@ -2908,8 +2984,33 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+@@ -2908,8 +3004,33 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
        depth_stencil_state.depthCompareOp = static_cast<VkCompareOp>(
            static_cast<u32>(VK_COMPARE_OP_NEVER) + static_cast<u32>(description.depth_compare_op));
      }
@@ -19728,7 +19755,7 @@ index 751f808..2f9083e 100644
        depth_stencil_state.front.failOp =
            static_cast<VkStencilOp>(static_cast<u32>(VK_STENCIL_OP_KEEP) +
                                     static_cast<u32>(description.stencil_front_fail_op));
-@@ -2997,6 +3098,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+@@ -2997,6 +3118,10 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
            color_blend_attachment.alphaBlendOp =
                kBlendOpMap[static_cast<u32>(color_rt.alpha_blend_op)];
          }
@@ -19739,7 +19766,7 @@ index 751f808..2f9083e 100644
          color_blend_attachment.colorWriteMask =
              static_cast<VkColorComponentFlags>(color_rt.color_write_mask);
        }
-@@ -3085,6 +3190,34 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
+@@ -3085,6 +3210,34 @@ bool VulkanPipelineCache::CreatePipeline(const PipelineCreationArguments& creati
    pipeline_create_info.basePipelineHandle = VK_NULL_HANDLE;
    pipeline_create_info.basePipelineIndex = -1;
  

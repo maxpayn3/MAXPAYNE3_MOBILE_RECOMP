@@ -147,6 +147,15 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // New test settings defaults: on the first start of this build every TEST SETTINGS choice goes
+        // back to its default (the best known values), so old experiments don't stay switched on.
+        android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        final int settingsVersion = 109;
+        if (sp.getInt("test_settings_version", 0) < settingsVersion) {
+            android.content.SharedPreferences.Editor ed = sp.edit();
+            for (String k : sp.getAll().keySet()) if (k.startsWith("test_")) ed.remove(k);
+            ed.putInt("test_settings_version", settingsVersion).apply();
+        }
         final int bg = Color.rgb(10, 10, 12);
         final int card = Color.rgb(24, 24, 28);
         final int accent = Color.rgb(196, 30, 36);
