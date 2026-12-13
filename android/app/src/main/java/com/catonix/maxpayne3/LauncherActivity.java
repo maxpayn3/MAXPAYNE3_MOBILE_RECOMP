@@ -88,8 +88,8 @@ public class LauncherActivity extends Activity {
     static final String[] PERF_VALUES = {"off", "boost", "sustained"};
     static final String[] PERF_LABELS = {"Off (normal)", "CPU boost hint (ADPF)", "Sustained mode"};
     static final String KEY_NATIVE_RESOLVE = "test_native_resolve";
-    static final String[] NATIVE_RESOLVE_VALUES = {"on2", "on", "verify", "off"};
-    static final String[] NATIVE_RESOLVE_LABELS = {"On + stage 2 (default)", "On (native)", "Verify (check only)", "Off (emulated)"};
+    static final String[] NATIVE_RESOLVE_VALUES = {"off", "on2", "on", "verify"};
+    static final String[] NATIVE_RESOLVE_LABELS = {"Off (emulated, sharp, default)", "On + stage 2", "On (native)", "Verify (check only)"};
     static final String KEY_OCCLUSION = "test_occlusion";
     static final String[] OCCLUSION_VALUES = {"fake", "real"};
     static final String[] OCCLUSION_LABELS = {"Always visible (default, no flicker?)", "Real GPU queries (old)"};
@@ -150,7 +150,7 @@ public class LauncherActivity extends Activity {
         // New test settings defaults: on the first start of this build every TEST SETTINGS choice goes
         // back to its default (the best known values), so old experiments don't stay switched on.
         android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
-        final int settingsVersion = 109;
+        final int settingsVersion = 110;
         if (sp.getInt("test_settings_version", 0) < settingsVersion) {
             android.content.SharedPreferences.Editor ed = sp.edit();
             for (String k : sp.getAll().keySet()) if (k.startsWith("test_")) ed.remove(k);

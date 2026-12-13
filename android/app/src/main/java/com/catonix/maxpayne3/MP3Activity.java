@@ -250,7 +250,7 @@ public class MP3Activity extends SDLActivity {
         // Native renderer build 1: each pass keeps its own render target (cross-pass EDRAM transfers skipped).
         try {
             Os.setenv("REX_MP3_NATIVE_RESOLVE",
-                    LauncherActivity.pref(this, LauncherActivity.KEY_NATIVE_RESOLVE, "on2"), true);
+                    LauncherActivity.pref(this, LauncherActivity.KEY_NATIVE_RESOLVE, "off"), true);
             // Diagnostics off (default): no per-function D3D probe, no GPU timestamps, no per-texture stats.
             boolean diag = "on".equals(LauncherActivity.pref(this, LauncherActivity.KEY_DIAG, "off"));
             Os.setenv("MP3_D3D_PROBE", diag ? "1" : "0", true);
