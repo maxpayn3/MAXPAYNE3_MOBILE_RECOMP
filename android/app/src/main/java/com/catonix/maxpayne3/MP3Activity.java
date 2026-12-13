@@ -270,6 +270,12 @@ public class MP3Activity extends SDLActivity {
         // Occlusion queries: with real host queries every query end submits and waits for the GPU,
         // and the visibility results (lights, flares) change from frame to frame. "fake" answers
         // every query with a fixed visible count: no waits, nothing culled by queries.
+        // Shader compile: with async compilation a draw whose pipeline is still compiling is left out
+        // of the frame; if that draw is in the lighting / exposure chain the frame goes wrong.
+        args.add("--gpu.xenos.async_shader_compilation="
+                + ("async".equals(LauncherActivity.pref(this, LauncherActivity.KEY_SHADER_COMPILE, "wait")) ? "true" : "false"));
+        args.add("--gpu.xenos.readback_memexport_fast="
+                + ("full".equals(LauncherActivity.pref(this, LauncherActivity.KEY_MEMEXPORT, "fast")) ? "false" : "true"));
         args.add("--gpu.xenos.occlusion_query_enable="
                 + ("real".equals(LauncherActivity.pref(this, LauncherActivity.KEY_OCCLUSION, "fake")) ? "true" : "false"));
         try { Os.setenv("REX_READBACK_REVALIDATE", "async".equals(readback) ? "1" : "0", true); } catch (Exception ignored) { }

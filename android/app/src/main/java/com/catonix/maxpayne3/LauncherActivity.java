@@ -96,7 +96,13 @@ public class LauncherActivity extends Activity {
     static final String KEY_DIAG = "test_diagnostics";
     static final String[] DIAG_VALUES = {"off", "on"};
     static final String[] DIAG_LABELS = {"Off (faster, default)", "On (detailed logs)"};
-    static final String KEY_RB_LIMIT = "test_readback_limit";
+    static final String KEY_RB_LIMIT = "test_readback_limit_v2";  // new key: back to the 64 KB default
+    static final String KEY_SHADER_COMPILE = "test_shader_compile";
+    static final String[] SHADER_COMPILE_VALUES = {"wait", "async"};
+    static final String[] SHADER_COMPILE_LABELS = {"Wait (no skipped draws, default)", "Async (old, may skip draws)"};
+    static final String KEY_MEMEXPORT = "test_memexport_readback";
+    static final String[] MEMEXPORT_VALUES = {"fast", "full"};
+    static final String[] MEMEXPORT_LABELS = {"Fast (default)", "Full (synchronous)"};
     static final String[] RB_LIMIT_VALUES = {"65536", "0", "4096", "1024"};
     static final String[] RB_LIMIT_LABELS = {"64 KB (default)", "No limit (flicker test, slower)", "4 KB (breaks exposure)", "1 KB (breaks exposure)"};
     static final String[] UPLOADS_VALUES = {"on", "off"};
@@ -249,6 +255,8 @@ public class LauncherActivity extends Activity {
             testCard.addView(choiceButton("Readback size limit", KEY_RB_LIMIT, RB_LIMIT_VALUES, RB_LIMIT_LABELS), matchWrap(dp(8)));
             testCard.addView(choiceButton("Native resolve", KEY_NATIVE_RESOLVE, NATIVE_RESOLVE_VALUES, NATIVE_RESOLVE_LABELS), matchWrap(dp(8)));
             testCard.addView(choiceButton("Performance hint", KEY_PERF, PERF_VALUES, PERF_LABELS), matchWrap(dp(8)));
+            testCard.addView(choiceButton("Shader compile", KEY_SHADER_COMPILE, SHADER_COMPILE_VALUES, SHADER_COMPILE_LABELS), matchWrap(dp(8)));
+            testCard.addView(choiceButton("Memexport readback", KEY_MEMEXPORT, MEMEXPORT_VALUES, MEMEXPORT_LABELS), matchWrap(dp(8)));
             testCard.addView(choiceButton("Occlusion queries", KEY_OCCLUSION, OCCLUSION_VALUES, OCCLUSION_LABELS), matchWrap(dp(8)));
             testCard.addView(choiceButton("Diagnostics", KEY_DIAG, DIAG_VALUES, DIAG_LABELS), matchWrap(dp(8)));
             right.addView(testCard, matchWrap(dp(14)));
